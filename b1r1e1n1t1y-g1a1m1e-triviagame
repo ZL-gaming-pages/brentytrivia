@@ -1,0 +1,1643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Elementary Trivia Challenge — Live Event & Host Remote</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800;900&family=Montserrat:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    /* =====================================================================
+       1. DESIGN TOKENS & THEME PRESETS (ROYAL BLUE STAGE DEFAULT)
+    ===================================================================== */
+    :root {
+      --stage-bg-1: #000f4c;
+      --stage-bg-2: #000428;
+      --stage-text: #f8f5e6;
+      --stage-muted: #cbd5e1;
+      --stage-accent: #facc15;
+      --stage-accent-2: #38bdf8;
+      --stage-line: rgba(255, 255, 255, 0.22);
+      --stage-surface: rgba(0, 12, 54, 0.9);
+      --font-question: 'Montserrat', 'Inter', 'Trebuchet MS', sans-serif;
+      --font-display: 'Montserrat', 'Inter', sans-serif;
+      --font-ui: 'Inter', system-ui, sans-serif;
+      --question-size-px: 64px;
+      --answer-size-px: 140px;
+      --score-size-px: 48px;
+      --category-size-px: 124px;
+      --attendance-font-px: 34px;
+      --anim-dur: 0.45s;
+      --ease-crisp: cubic-bezier(0.22, 1, 0.36, 1);
+      --odometer-duration: 1.05s;
+    }
+
+    body[data-theme="studio"] {
+      --stage-bg-1: #0c0f1d; --stage-bg-2: #05060b; --stage-text: #ffffff;
+      --stage-accent: #ffd700; --stage-accent-2: #ff2d6f;
+      --stage-line: rgba(255, 45, 111, 0.35); --stage-surface: rgba(13, 16, 32, 0.94);
+    }
+    body[data-theme="christmas"] {
+      --stage-bg-1: #072920; --stage-bg-2: #19060b; --stage-text: #fefce8;
+      --stage-accent: #ffd700; --stage-accent-2: #ef4444;
+      --stage-line: rgba(255, 215, 0, 0.32); --stage-surface: rgba(9, 32, 26, 0.94);
+    }
+    body[data-theme="emerald"] {
+      --stage-bg-1: #064e3b; --stage-bg-2: #022c22; --stage-text: #ecfdf5;
+      --stage-accent: #facc15; --stage-accent-2: #34d399;
+      --stage-line: rgba(52, 211, 153, 0.35); --stage-surface: rgba(4, 47, 36, 0.94);
+    }
+
+    body[data-reduced-motion="true"] {
+      --anim-dur: 0.01s !important;
+      --odometer-duration: 0.01s !important;
+    }
+    body[data-reduced-motion="true"] * {
+      animation-duration: 0.01s !important;
+      transition-duration: 0.01s !important;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0; padding: 0; width: 100%; min-height: 100vh;
+      background: radial-gradient(circle at 50% 35%, var(--stage-bg-1) 0%, var(--stage-bg-2) 100%);
+      color: var(--stage-text); font-family: var(--font-ui); overflow-x: hidden;
+    }
+
+    .font-question { font-family: var(--font-question); }
+    .font-display { font-family: var(--font-display); }
+    .font-montserrat { font-family: 'Montserrat', sans-serif; }
+
+    .stage-surface {
+      background: var(--stage-surface);
+      border: 1px solid var(--stage-line);
+      backdrop-filter: blur(12px);
+    }
+
+    #display-stage {
+      height: 100vh; width: 100vw; position: relative; overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, var(--stage-bg-1) 0%, var(--stage-bg-2) 100%);
+    }
+
+    /* Full-screen poster layer (zero clipping, maximum fit) */
+    .poster-fullscreen {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      object-fit: contain;
+      object-position: center;
+      background: radial-gradient(circle at 50% 35%, var(--stage-bg-1) 0%, var(--stage-bg-2) 100%);
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    .white-drop-shadow { text-shadow: 0 4px 16px rgba(0, 0, 0, 0.85), 0 2px 4px rgba(0, 0, 0, 0.9); }
+    .gold-drop-shadow { text-shadow: 0 3px 12px rgba(0, 0, 0, 0.85); }
+
+    .question-box {
+      width: 100%; text-align: center; will-change: transform, opacity;
+      transition: transform var(--anim-dur) var(--ease-crisp), padding var(--anim-dur) var(--ease-crisp), opacity var(--anim-dur) var(--ease-crisp);
+    }
+    .question-revealed {
+      transform: translate3d(0, -10px, 0); padding: 14px 26px; border-radius: 18px;
+      background: rgba(0, 0, 0, 0.32); border: 1px solid rgba(255, 255, 255, 0.25); opacity: 0.94;
+    }
+    .answer-box { animation: fadeSlideUp var(--anim-dur) var(--ease-crisp) forwards; }
+
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translate3d(0, 24px, 0) scale(0.96); }
+      to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    }
+    @keyframes podiumEntrance {
+      0% { transform: perspective(900px) translate3d(0, 75px, 0) scale(0.86) rotateX(10deg); opacity: 0; }
+      65% { transform: perspective(900px) translate3d(0, -10px, 0) scale(1.02) rotateX(0deg); opacity: 1; }
+      100% { transform: perspective(900px) translate3d(0, 0, 0) scale(1) rotateX(0deg); opacity: 1; }
+    }
+    .podium-animate { animation: podiumEntrance 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    @keyframes pulsePop {
+      0% { transform: scale(0.92); opacity: 0; }
+      60% { transform: scale(1.04); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop { animation: pulsePop 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+    /* =====================================================================
+       2. 3D FLIP TILES — clean backface culling without abrupt visibility snaps
+    ===================================================================== */
+    .flip-scene {
+      perspective: 1400px;
+      -webkit-perspective: 1400px;
+    }
+    .flip-card-3d {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-style: preserve-3d;
+      -webkit-transform-style: preserve-3d;
+      transform: translateZ(0) rotateX(0deg);
+      -webkit-transform: translateZ(0) rotateX(0deg);
+      transition: transform 0.78s cubic-bezier(0.22, 1, 0.36, 1);
+      -webkit-transition: -webkit-transform 0.78s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+      cursor: pointer;
+    }
+    .flip-card-3d.is-flipped {
+      transform: translateZ(0) rotateX(180deg);
+      -webkit-transform: translateZ(0) rotateX(180deg);
+    }
+    .flip-face {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      border-radius: 1rem;
+      display: flex;
+      align-items: center;
+      overflow: hidden;
+    }
+    .flip-front {
+      background: linear-gradient(180deg, #0e2473 0%, #040b26 100%);
+      border: 2px solid rgba(250, 204, 21, 0.65);
+      box-shadow: inset 0 2px 14px rgba(255,255,255,0.08), 0 10px 24px rgba(0,0,0,0.55);
+      transform: rotateX(0deg) translateZ(1px);
+      -webkit-transform: rotateX(0deg) translateZ(1px);
+    }
+    .flip-back {
+      background: linear-gradient(90deg, #0c216e 0%, #040b26 72%, #111c52 100%);
+      border: 2px solid var(--stage-accent-2);
+      box-shadow: 0 0 26px rgba(56,189,248,0.32), inset 0 0 16px rgba(56,189,248,0.14);
+      transform: rotateX(180deg) translateZ(1px);
+      -webkit-transform: rotateX(180deg) translateZ(1px);
+    }
+
+    .cat-flip-box { width: min(94vw, 1260px); height: clamp(210px, 34vh, 320px); }
+    .cat-flip-back {
+      background: #040b26 !important;
+      border: 4px solid #facc15 !important;
+      box-shadow: 0 0 48px rgba(250, 204, 21, 0.28), inset 0 0 24px rgba(0, 0, 0, 0.6) !important;
+    }
+
+    .feud-row-back.rank-1 {
+      border-color: #ffd700;
+      background: linear-gradient(90deg, rgba(255,215,0,0.28) 0%, #0c1742 72%, rgba(255,215,0,0.2) 100%);
+      box-shadow: 0 0 30px rgba(255,215,0,0.48);
+    }
+    .feud-row-back.rank-2 { border-color: #e2e8f0; box-shadow: 0 0 26px rgba(226,232,240,0.38); }
+    .feud-row-back.rank-3 { border-color: #cd7f32; box-shadow: 0 0 26px rgba(205,127,50,0.38); }
+
+    .glow-pink { border: 4px solid #ff2d6f; box-shadow: 0 0 0 2px rgba(248,250,252,0.7), 0 0 50px rgba(255, 26, 94, 0.55); }
+    .glow-arcade { border: 4px solid #38bdf8; box-shadow: 0 0 0 2px rgba(255,255,255,0.6), 0 0 42px rgba(56,189,248,0.48); }
+    .glow-bronze { border: 4px solid #cd7f32; box-shadow: 0 0 0 2px #fde68a, 0 0 65px rgba(205,127,50,0.85); }
+    .glow-silver { border: 4px solid #e2e8f0; box-shadow: 0 0 0 2px #ffffff, 0 0 70px rgba(226,232,240,0.9); }
+    .glow-gold { border: 5px solid #ffd700; box-shadow: 0 0 0 3px #ff1a5e, 0 0 90px rgba(255,215,0,0.95); }
+
+    .odometer-wrap { display: inline-flex; align-items: center; justify-content: center; overflow: hidden; vertical-align: bottom; line-height: 1.05; }
+    .odometer-reel-col { display: inline-block; height: 1.08em; overflow: hidden; position: relative; vertical-align: bottom; }
+    .odometer-reel-strip { display: flex; flex-direction: column; will-change: transform; transition: transform var(--odometer-duration) cubic-bezier(0.16, 1, 0.3, 1); }
+    .odometer-reel-cell { height: 1.08em; line-height: 1.08em; display: flex; align-items: center; justify-content: center; }
+
+    .matrix-wrap {
+      overflow: auto; max-height: calc(100vh - 155px); border-radius: 1.25rem;
+      border: 2px solid rgba(250, 204, 21, 0.45); background: var(--stage-surface);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    }
+    .matrix-table { width: max-content; min-width: 100%; border-collapse: separate; border-spacing: 0; color: var(--stage-text); }
+    .matrix-table th, .matrix-table td { border-right: 1px solid rgba(255, 255, 255, 0.14); border-bottom: 1px solid rgba(255, 255, 255, 0.14); text-align: center; vertical-align: middle; }
+    .matrix-table thead th.sticky-rank, .matrix-table tbody td.sticky-rank { position: sticky; left: 0; z-index: 25; width: 88px; min-width: 88px; max-width: 88px; background: #0b1440; }
+    .matrix-table thead th.sticky-team, .matrix-table tbody td.sticky-team { position: sticky; left: 88px; z-index: 25; min-width: 195px; background: #0b1440; border-right: 3px solid var(--stage-accent); text-align: left; }
+    .matrix-table thead th.sticky-total, .matrix-table tbody td.sticky-total { position: sticky; right: 0; z-index: 25; min-width: 96px; background: #0b1440; border-left: 3px solid var(--stage-accent); border-right: none; }
+    .matrix-table thead th.sticky-rank, .matrix-table thead th.sticky-team, .matrix-table thead th.sticky-total { z-index: 35; top: 0; background: #070e2e; color: var(--stage-accent); }
+    .matrix-table .round-sep { border-right: 3px solid rgba(250, 204, 21, 0.65) !important; }
+    .matrix-table .matrix-round-hdr { background: rgba(250, 204, 21, 0.18); color: var(--stage-accent); font-weight: 900; text-transform: uppercase; letter-spacing: 0.08em; }
+    .matrix-table .matrix-cat-hdr { background: rgba(15, 23, 42, 0.85); color: #e2e8f0; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; }
+    .matrix-table .matrix-q-hdr { background: rgba(0, 0, 0, 0.45); color: var(--stage-accent-2); font-weight: 900; min-width: 52px; cursor: pointer; }
+    .matrix-table .matrix-q-hdr:hover { background: rgba(250, 204, 21, 0.25); color: #ffffff; }
+    .matrix-table .matrix-cell { min-width: 52px; font-weight: 900; font-size: 1.25rem; }
+
+    .remote-btn { touch-action: manipulation; user-select: none; transition: transform 0.08s ease; }
+    .remote-btn:active { transform: scale(0.96); }
+
+    #snow-canvas, #confetti-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; }
+    #snow-canvas { z-index: 2; }
+    #confetti-canvas { z-index: 60; }
+
+    .ws-toggle { position: relative; display: inline-block; width: 52px; height: 28px; }
+    .ws-toggle input { opacity: 0; width: 0; height: 0; }
+    .ws-slider { position: absolute; cursor: pointer; inset: 0; background-color: #94a3b8; border-radius: 999px; transition: .2s; }
+    .ws-slider:before { position: absolute; content: ""; height: 22px; width: 22px; left: 3px; bottom: 3px; background-color: white; border-radius: 50%; transition: .2s; }
+    .ws-toggle input:checked + .ws-slider { background-color: #0000cc; }
+    .ws-toggle input:checked + .ws-slider:before { transform: translateX(24px); }
+
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: rgba(0,0,0,0.14); }
+    ::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.55); border-radius: 999px; }
+  </style>
+</head>
+<body data-theme="royal" data-reduced-motion="false">
+  <canvas id="snow-canvas" style="display:none;"></canvas>
+  <canvas id="confetti-canvas" style="display:none;"></canvas>
+  <div id="toast-container" class="fixed top-4 right-4 z-[120] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Confirmation Modal -->
+  <div id="confirm-modal" class="fixed inset-0 z-[130] hidden items-center justify-center bg-black/75 p-4">
+    <div class="bg-[#000a36] border-2 border-[#facc15] rounded-2xl max-w-md w-full p-6 shadow-2xl text-white">
+      <h3 id="confirm-title" class="font-display font-black text-xl text-[#facc15] mb-2">Confirm Action</h3>
+      <p id="confirm-message" class="text-sm text-slate-200 mb-6 leading-relaxed"></p>
+      <div class="flex justify-end gap-3">
+        <button id="confirm-cancel" class="px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 font-bold text-xs uppercase text-white cursor-pointer">Cancel</button>
+        <button id="confirm-ok" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 font-bold text-xs uppercase text-white cursor-pointer">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Varying Points Modal -->
+  <div id="varying-modal" class="fixed inset-0 z-[135] hidden items-center justify-center bg-black/75 p-4">
+    <div class="bg-[#000a36] border-2 border-[#facc15] rounded-2xl max-w-sm w-full p-6 shadow-2xl text-white space-y-4">
+      <div class="text-[11px] uppercase tracking-widest text-[#facc15] font-black">Varying Points Modifier</div>
+      <h3 class="font-display font-black text-xl text-white">Set Question Points</h3>
+      <input id="varying-points-input" type="number" min="0" step="1" class="w-full px-4 py-3 rounded-xl bg-slate-950 border-2 border-[#facc15] text-[#facc15] font-display font-black text-2xl text-center focus:outline-none" />
+      <div class="flex justify-end gap-2">
+        <button onclick="App.closeVaryingModal()" class="px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 font-bold text-xs uppercase text-white cursor-pointer">Cancel</button>
+        <button onclick="App.saveVaryingModal()" class="px-5 py-2 rounded-xl bg-[#facc15] hover:bg-yellow-300 font-black text-xs uppercase text-[#000a36] cursor-pointer">Apply Points</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Matrix Modal -->
+  <div id="matrix-q-modal" class="fixed inset-0 z-[136] hidden items-center justify-center bg-black/80 p-4">
+    <div id="matrix-q-modal-card" class="bg-[#000a36] border-2 border-[#facc15] rounded-2xl max-w-xl w-full p-6 shadow-2xl text-white space-y-4 max-h-[88vh] overflow-y-auto"></div>
+  </div>
+
+  <!-- Remote PIN Gate -->
+  <div id="remote-pin-gate" class="fixed inset-0 z-[140] hidden items-center justify-center bg-[#020826]/95 p-4 backdrop-blur-md">
+    <div class="bg-[#0b1749] border-2 border-[#facc15] rounded-3xl max-w-sm w-full p-7 shadow-2xl text-white space-y-4 text-center">
+      <div class="text-[10px] uppercase tracking-[0.25em] text-[#facc15] font-black">Secure Host Access</div>
+      <h2 class="font-display font-black text-2xl text-white">Phone Remote Login</h2>
+      <p class="text-xs text-slate-300">Enter the Remote Name and 4-digit PIN configured in <strong>Pairing &amp; Backup</strong>.</p>
+      <div class="space-y-3 text-left">
+        <label class="block text-[11px] font-bold uppercase text-slate-300">Remote Name
+          <input id="gate-remote-name" type="text" placeholder="e.g. HOST-MAIN" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-white/25 text-white font-bold text-sm focus:outline-none focus:border-[#facc15]" />
+        </label>
+        <label class="block text-[11px] font-bold uppercase text-slate-300">4-Digit PIN
+          <input id="gate-remote-pin" type="password" maxlength="8" placeholder="••••" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-white/25 text-[#facc15] font-black tracking-widest text-center text-lg focus:outline-none focus:border-[#facc15]" />
+        </label>
+      </div>
+      <div id="gate-error-msg" class="text-xs font-bold text-rose-400 hidden">Invalid Remote Name or PIN.</div>
+      <div class="flex gap-2 pt-2">
+        <button onclick="App.cancelRemoteGate()" class="flex-1 py-3 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-xs uppercase cursor-pointer">Back</button>
+        <button onclick="App.verifyRemoteGate()" class="flex-1 py-3 rounded-xl bg-[#facc15] hover:bg-yellow-300 text-[#000a36] font-black text-xs uppercase cursor-pointer">Unlock Remote</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Display Stage -->
+  <main id="display-stage" class="flex flex-col justify-between">
+    <div id="screen-container" class="relative w-full h-full flex flex-col z-10"></div>
+    <button
+      id="gear-btn"
+      onclick="event.stopPropagation(); App.openWorkspace('theme');"
+      title="Open Board Workspace"
+      aria-label="Open Board Workspace"
+      class="fixed bottom-4 left-4 z-50 w-11 h-11 rounded-full bg-slate-950/60 hover:bg-slate-900/95 border border-white/25 text-white flex items-center justify-center shadow-lg transition backdrop-blur-sm cursor-pointer">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
+        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+      </svg>
+    </button>
+    <div class="fixed bottom-4 right-4 z-40 px-3 py-1 rounded-full bg-slate-950/65 border border-white/15 text-[10px] font-bold tracking-widest uppercase text-slate-300 pointer-events-none">
+      Powered by Brenty
+    </div>
+  </main>
+
+  <!-- Remote View -->
+  <section id="remote-view" class="hidden min-h-screen w-full max-w-md mx-auto px-3 pt-4 pb-20 flex-col gap-2.5 bg-[#020826] text-white">
+    <div class="rounded-2xl bg-[#0b1749] border border-white/15 p-3 flex items-center justify-between shadow-lg">
+      <div>
+        <div class="text-[10px] uppercase tracking-widest text-sky-300 font-bold" id="remote-host-name-badge">HOST-MAIN</div>
+        <div class="flex items-center gap-2 mt-0.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span><span class="text-xs font-extrabold">Local Sync Active</span></div>
+      </div>
+      <div class="flex gap-1.5">
+        <button onclick="App.toggleMute()" id="remote-mute-btn" class="remote-btn px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs font-bold cursor-pointer">🔊</button>
+        <button onclick="App.openWorkspace('theme')" class="remote-btn px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs font-bold cursor-pointer">⚙ Menu</button>
+      </div>
+    </div>
+    <div class="rounded-2xl bg-[#0b1749] border-l-4 border-[#facc15] p-3.5 shadow-lg">
+      <div class="flex items-center justify-between gap-2 mb-1">
+        <span class="text-[10px] uppercase tracking-wider text-[#facc15] font-black" id="remote-screen-label">TITLE</span>
+        <span class="text-[10px] font-black px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/30" id="remote-qval-badge">READY</span>
+      </div>
+      <div class="text-sm font-bold leading-snug text-white" id="remote-q-text">Ready to begin</div>
+      <div class="mt-2.5 pt-2.5 border-t border-white/10">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-[10px] uppercase tracking-wider text-emerald-300 font-bold">Correct Answer</span>
+          <button onclick="App.toggleRemoteAnswer()" id="remote-ans-toggle-btn" class="remote-btn px-2.5 py-1 rounded-lg bg-slate-900 border border-white/20 text-[11px] font-bold text-amber-300 cursor-pointer">Hide Answer</button>
+        </div>
+        <div id="remote-a-box" class="text-xs text-emerald-200 font-bold bg-emerald-950/70 border border-emerald-500/40 rounded-lg px-2.5 py-2">—</div>
+      </div>
+    </div>
+    <div class="rounded-2xl bg-[#0b1749] border border-white/15 p-3">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-[11px] uppercase font-bold tracking-wider text-slate-300">Question Timer</span>
+        <span id="remote-timer-display" class="font-display font-black text-2xl text-[#facc15]">15s</span>
+      </div>
+      <div class="grid grid-cols-3 gap-2">
+        <button onclick="App.sendRemote('TIMER_START')" class="remote-btn py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-xs uppercase cursor-pointer">Start</button>
+        <button onclick="App.sendRemote('TIMER_PAUSE')" class="remote-btn py-2.5 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs uppercase cursor-pointer">Pause</button>
+        <button onclick="App.sendRemote('TIMER_RESET')" class="remote-btn py-2.5 rounded-xl bg-slate-700 text-white font-bold text-xs uppercase cursor-pointer">Reset</button>
+      </div>
+    </div>
+    <button onclick="App.sendRemote('REVEAL')" class="remote-btn w-full py-3.5 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-display font-black text-sm uppercase shadow cursor-pointer">👁 Reveal Answer / Flip Tile</button>
+    <div class="grid grid-cols-2 gap-2">
+      <button onclick="App.sendRemote('ADVANCE')" class="remote-btn py-3.5 rounded-2xl bg-[#facc15] hover:bg-yellow-300 text-[#000a36] font-display font-black text-sm uppercase shadow cursor-pointer">▶ Next / Advance</button>
+      <button onclick="App.toggleRemoteAccordion('scoreboard')" class="remote-btn py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-display font-black text-sm uppercase shadow cursor-pointer">📊 Scoreboard ▾</button>
+    </div>
+    <div id="remote-acc-scoreboard" class="hidden rounded-2xl bg-[#0b1749] border border-indigo-400/40 p-3 space-y-2">
+      <div class="flex items-center justify-between">
+        <span class="text-[11px] uppercase font-bold text-indigo-200">Teams &amp; Scoring</span>
+        <div class="flex gap-1">
+          <button onclick="App.sendRemote('MARK_ALL', {isCorrect:true})" class="remote-btn px-2 py-1 rounded bg-emerald-700 text-white text-[10px] font-black cursor-pointer">ALL ✓</button>
+          <button onclick="App.sendRemote('MARK_ALL', {isCorrect:false})" class="remote-btn px-2 py-1 rounded bg-rose-700 text-white text-[10px] font-black cursor-pointer">ALL ✕</button>
+        </div>
+      </div>
+      <div id="remote-teams-list" class="flex flex-col gap-1.5"></div>
+    </div>
+    <div class="grid grid-cols-2 gap-2">
+      <button onclick="App.sendRemote('JUMP_FEUD', {round:1})" class="remote-btn py-3 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-display font-black text-[11px] uppercase cursor-pointer">R1 Flip Board</button>
+      <button onclick="App.sendRemote('JUMP_FEUD', {round:2})" class="remote-btn py-3 rounded-xl bg-sky-700 hover:bg-sky-600 text-white font-display font-black text-[11px] uppercase cursor-pointer">R2 Flip Board</button>
+    </div>
+    <div class="grid grid-cols-2 gap-2">
+      <button onclick="App.sendRemote('SHOW_FINAL')" class="remote-btn py-3.5 rounded-2xl bg-purple-700 hover:bg-purple-600 text-white font-display font-black text-xs uppercase shadow cursor-pointer">🏆 Final Podium</button>
+      <button onclick="App.sendRemote('SHOW_MATRIX')" class="remote-btn py-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-[#facc15]/60 text-[#facc15] font-display font-black text-xs uppercase shadow cursor-pointer">Scoring Matrix</button>
+    </div>
+  </section>
+
+  <!-- Workspace Modal -->
+  <div id="workspace-modal" class="fixed inset-0 z-[100] hidden bg-black/75 backdrop-blur-sm">
+    <div class="w-full h-full max-w-6xl mx-auto md:my-5 md:h-[calc(100vh-2.5rem)] bg-white text-[#000a36] md:rounded-xl overflow-hidden shadow-2xl flex flex-col">
+      <div class="h-1.5 w-full bg-[#facc15] shrink-0"></div>
+      <div class="bg-[#000a44] text-white px-5 py-3.5 flex items-center justify-between shrink-0 gap-4">
+        <div>
+          <div class="text-[10px] font-bold tracking-[0.2em] text-slate-300 uppercase">Board Workspace</div>
+          <h2 class="font-display font-black text-2xl leading-tight">Edit Event</h2>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <button onclick="App.closeWorkspace();App.handleAction('SHOW_MATRIX');" class="px-3 py-1.5 rounded-lg bg-[#facc15] text-[#000a36] text-[11px] font-black uppercase cursor-pointer">Full Scoring Matrix</button>
+          <div class="hidden sm:flex items-center bg-black/35 border border-white/25 rounded-lg p-0.5 text-[11px] font-black">
+            <button onclick="App.switchMode('display');App.closeWorkspace();" class="px-3 py-1.5 rounded-md hover:bg-white/15 cursor-pointer">🖥 Desktop</button>
+            <button onclick="App.requestRemoteAccess();App.closeWorkspace();" class="px-3 py-1.5 rounded-md hover:bg-white/15 cursor-pointer">📱 Phone Remote</button>
+          </div>
+          <button onclick="App.closeWorkspace()" class="w-9 h-9 rounded border border-white/40 hover:bg-white/15 flex items-center justify-center font-bold text-lg cursor-pointer" title="Close (Esc)">✕</button>
+        </div>
+      </div>
+      <div class="flex overflow-x-auto border-b border-slate-300 bg-[#f8fafc] shrink-0" id="ws-nav-bar">
+        <button data-ws="theme" class="ws-nav-btn flex-1 min-w-[110px] py-3 px-2.5 text-[11px] font-black uppercase tracking-wider border-r border-slate-200">Theme &amp; Fonts</button>
+        <button data-ws="board" class="ws-nav-btn flex-1 min-w-[110px] py-3 px-2.5 text-[11px] font-black uppercase tracking-wider border-r border-slate-200">Edit Board</button>
+        <button data-ws="posters" class="ws-nav-btn flex-1 min-w-[100px] py-3 px-2.5 text-[11px] font-black uppercase tracking-wider border-r border-slate-200">Posters</button>
+        <button data-ws="import" class="ws-nav-btn flex-1 min-w-[120px] py-3 px-2.5 text-[11px] font-black uppercase tracking-wider border-r border-slate-200">Import &amp; Teams</button>
+        <button data-ws="shortcuts" class="ws-nav-btn flex-1 min-w-[105px] py-3 px-2.5 text-[11px] font-black uppercase tracking-wider border-r border-slate-200">Shortcuts</button>
+        <button data-ws="game" class="ws-nav-btn flex-1 min-w-[110px] py-3 px-2.5 text-[11px] font-black uppercase tracking-wider border-r border-slate-200">Game Controls</button>
+        <button data-ws="pairing" class="ws-nav-btn flex-1 min-w-[120px] py-3 px-2.5 text-[11px] font-black uppercase tracking-wider">Pairing &amp; Backup</button>
+      </div>
+      <div id="ws-body" class="flex-1 overflow-y-auto bg-[#e9edf5]"></div>
+    </div>
+  </div>
+
+  <script>
+    const AudioEngine = {
+      ctx: null,
+      ensure() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      },
+      playDing() {
+        if (Store.state.settings.muted) return;
+        try {
+          this.ensure(); if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator(), osc2 = this.ctx.createOscillator(), gain = this.ctx.createGain();
+          osc.type = 'sine'; osc2.type = 'triangle';
+          osc.frequency.setValueAtTime(1046.5, now); osc2.frequency.setValueAtTime(2093, now);
+          gain.gain.setValueAtTime(0.001, now); gain.gain.linearRampToValueAtTime(0.24, now + 0.015); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+          osc.connect(gain); osc2.connect(gain); gain.connect(this.ctx.destination);
+          osc.start(now); osc2.start(now); osc.stop(now + 0.95); osc2.stop(now + 0.95);
+        } catch (e) {}
+      },
+      playRouletteTickSound(progress = 0) {
+        if (Store.state.settings.muted) return;
+        try {
+          this.ensure(); if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          const baseFreq = 520 + progress * 220;
+          osc.frequency.setValueAtTime(baseFreq, now); osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.45, now + 0.035);
+          gain.gain.setValueAtTime(0.09, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+          osc.connect(gain); gain.connect(this.ctx.destination); osc.start(now); osc.stop(now + 0.045);
+        } catch (e) {}
+      },
+      playNameStopSound(rank) {
+        if (Store.state.settings.muted) return;
+        try {
+          this.ensure(); if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const freqs = rank === 1 ? [523.25, 659.25, 783.99, 1046.5] : rank === 2 ? [523.25, 659.25, 783.99] : rank === 3 ? [440, 554.37, 659.25] : [493.88, 659.25];
+          freqs.forEach((f, idx) => {
+            const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
+            osc.type = 'triangle'; osc.frequency.setValueAtTime(f, now + idx * 0.045);
+            gain.gain.setValueAtTime(0.18, now + idx * 0.045); gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.045 + 0.36);
+            osc.connect(gain); gain.connect(this.ctx.destination); osc.start(now + idx * 0.045); osc.stop(now + idx * 0.045 + 0.4);
+          });
+        } catch (e) {}
+      },
+      playRevealSound(rank) {
+        if (Store.state.settings.muted) return;
+        try {
+          this.ensure(); if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          if (rank === 1) {
+            const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
+            const times = [0, 0.11, 0.22, 0.35, 0.52, 0.65];
+            const durs = [0.18, 0.18, 0.18, 0.28, 0.18, 0.65];
+            notes.forEach((freq, i) => {
+              const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
+              osc.type = i === notes.length - 1 ? 'sawtooth' : 'triangle';
+              osc.frequency.setValueAtTime(freq, now + times[i]);
+              gain.gain.setValueAtTime(0.001, now + times[i]);
+              gain.gain.linearRampToValueAtTime(i === notes.length - 1 ? 0.14 : 0.22, now + times[i] + 0.03);
+              gain.gain.exponentialRampToValueAtTime(0.001, now + times[i] + durs[i]);
+              osc.connect(gain); gain.connect(this.ctx.destination); osc.start(now + times[i]); osc.stop(now + times[i] + durs[i] + 0.05);
+            });
+          } else {
+            const chord = rank === 2 ? [392.0, 493.88, 587.33, 783.99] : rank === 3 ? [329.63, 415.3, 493.88, 659.25] : [440, 660];
+            chord.forEach((freq, idx) => {
+              const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
+              osc.type = 'triangle'; osc.frequency.setValueAtTime(freq, now + idx * 0.06);
+              gain.gain.setValueAtTime(0.16, now + idx * 0.06); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.65 + idx * 0.06);
+              osc.connect(gain); gain.connect(this.ctx.destination); osc.start(now + idx * 0.06); osc.stop(now + 0.72 + idx * 0.06);
+            });
+          }
+        } catch (e) {}
+      },
+      playTimeUpAlert() {
+        if (Store.state.settings.muted) return;
+        try {
+          this.ensure(); if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          [0, 0.22, 0.44].forEach(offset => {
+            const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
+            osc.type = 'square'; osc.frequency.setValueAtTime(880, now + offset); osc.frequency.setValueAtTime(620, now + offset + 0.09);
+            gain.gain.setValueAtTime(0.12, now + offset); gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.18);
+            osc.connect(gain); gain.connect(this.ctx.destination); osc.start(now + offset); osc.stop(now + offset + 0.19);
+          });
+        } catch (e) {}
+      },
+      play(type) {
+        if (Store.state.settings.muted) return;
+        if (type === 'ding') { this.playDing(); return; }
+        if (type === 'timeup') { this.playTimeUpAlert(); return; }
+        this.ensure(); if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        if (type === 'next') {
+          [587.33, 880].forEach((freq, i) => {
+            const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+            o.type = 'triangle'; o.frequency.setValueAtTime(freq, now + i * 0.055);
+            g.gain.setValueAtTime(0.14, now + i * 0.055); g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.055 + 0.13);
+            o.connect(g); g.connect(this.ctx.destination); o.start(now + i * 0.055); o.stop(now + i * 0.055 + 0.15);
+          });
+          return;
+        }
+        const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
+        osc.connect(gain); gain.connect(this.ctx.destination);
+        if (type === 'chime') {
+          osc.type = 'sine'; osc.frequency.setValueAtTime(660, now); osc.frequency.exponentialRampToValueAtTime(990, now + 0.14);
+          gain.gain.setValueAtTime(0.16, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+          osc.start(now); osc.stop(now + 0.46);
+        } else if (type === 'buzzer') {
+          osc.type = 'sawtooth'; osc.frequency.setValueAtTime(160, now); osc.frequency.linearRampToValueAtTime(110, now + 0.35);
+          gain.gain.setValueAtTime(0.12, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+          osc.start(now); osc.stop(now + 0.42);
+        }
+      }
+    };
+
+    const SyncLayer = {
+      channel: null,
+      init(onMessage) {
+        if ('BroadcastChannel' in window) {
+          this.channel = new BroadcastChannel('elementary-trivia-live-v4');
+          this.channel.onmessage = (e) => { if (e.data && onMessage) onMessage(e.data); };
+        }
+      },
+      broadcast(msg) { if (this.channel) { try { this.channel.postMessage(msg); } catch (_) {} } }
+    };
+
+    const SAMPLE_CATEGORIES = [
+      { id: 'cat-math', round: 1, name: 'MATH', questions: [
+        { id: 'q-m1', pointMode: 'Fixed', points: 1, timer: 15, text: 'What is 12 × 8?', answer: '96', explanation: '(10 × 8) + (2 × 8) = 96', mediaType: 'none', mediaUrl: '' },
+        { id: 'q-m2', pointMode: 'Fixed', points: 1, timer: 15, text: 'How many sides does a hexagon have?', answer: '6 sides', explanation: 'Hexa means six.', mediaType: 'none', mediaUrl: '' },
+        { id: 'q-m3', pointMode: 'Varying', points: 2, timer: 20, text: 'Give TWO pairs of whole numbers that multiply to 24.', answer: 'e.g., 3×8 and 4×6', explanation: 'Host awards custom points.', mediaType: 'none', mediaUrl: '' }
+      ]},
+      { id: 'cat-sci', round: 1, name: 'SCIENCE', questions: [
+        { id: 'q-s1', pointMode: 'Fixed', points: 1, timer: 15, text: 'Which planet is known as the Red Planet?', answer: 'Mars', explanation: 'Iron oxide gives Mars its reddish color.', mediaType: 'none', mediaUrl: '' }
+      ]},
+      { id: 'cat-geo', round: 2, name: 'GEOGRAPHY', questions: [
+        { id: 'q-g1', pointMode: 'Fixed', points: 1, timer: 20, text: 'What is the largest ocean on Earth?', answer: 'Pacific Ocean', explanation: 'Covers over a third of Earth’s surface.', mediaType: 'none', mediaUrl: '' }
+      ]},
+      { id: 'cat-puz', round: 3, name: 'PUZZLES', questions: [
+        { id: 'q-p1', pointMode: 'Varying', points: 2, timer: 25, text: 'What has keys that can’t open locks?', answer: 'A piano (or keyboard)', explanation: 'Wordplay riddle.', mediaType: 'none', mediaUrl: '' }
+      ]}
+    ];
+
+    const STORAGE_KEY = 'elementary_trivia_live_v4';
+    const DEFAULT_SHORTCUTS = {
+      advance: 'Space', reveal: 'Enter', timerToggle: 'Space', scoreboardToggle: 's',
+      allCorrect: '1', allWrong: '2', nextQuestion: 'ArrowRight', prevQuestion: 'ArrowLeft',
+      varyingModal: '0', flipNext: 'f'
+    };
+
+    function createDefaultState() {
+      return {
+        sessionToken: Math.random().toString(36).substring(2, 10).toUpperCase(),
+        remoteName: 'HOST-MAIN', remotePin: '2026',
+        eventTitle: 'ELEMENTARY TRIVIA CHALLENGE',
+        roundLabels: { 1: 'EASY ROUND', 2: 'AVERAGE ROUND', 3: 'FINAL ROUND' },
+        roundSkipCatTitle: { 1: false, 2: false, 3: false },
+        shortcuts: { ...DEFAULT_SHORTCUTS },
+        settings: {
+          theme: 'royal', fontQuestion: 'Montserrat', questionSizePx: 64, answerSizePx: 140,
+          scoreSizePx: 48, categorySizePx: 124, attendanceFontPx: 34, suffix: ' pts',
+          snowEnabled: true, reducedMotion: false, muted: false, confettiEnabled: true,
+          rollSpeed: 'normal', feudBoardScale: 100, deductIncorrect: false,
+          defaultTimerSec: 15, scoreboardDelaySec: 5, progressStyle: 'boxes',
+          instantFinalReveal: false
+        },
+        posters: {
+          opening: '', sponsors: '', instructions: '', break: '', announcement: '', tally: '',
+          sponsorsText: 'Special thanks to our generous sponsors, partners, and host venue!',
+          instructionsText: '1. Listen carefully.\n2. Write your team’s final answer.\n3. Raise your board on time.'
+        },
+        teams: [
+          { id: 't1', name: 'TEAM ALPHA', score: 12 },
+          { id: 't2', name: 'TEAM BRAVO', score: 18 },
+          { id: 't3', name: 'TEAM CHARLIE', score: 15 },
+          { id: 't4', name: 'TEAM DELTA', score: 22 },
+          { id: 't5', name: 'TEAM ECHO', score: 10 },
+          { id: 't6', name: 'TEAM FALCON', score: 25 }
+        ],
+        categories: JSON.parse(JSON.stringify(SAMPLE_CATEGORIES)),
+        scoresMap: {}, statusMap: {}, undoStack: [],
+        view: {
+          screen: 'opening', interludeNext: 'round2', introRound: 1, feudRound: 1,
+          attendanceRevealed: {}, feudRevealed: {}, catIndex: 0, qIndex: 0,
+          catNameRevealed: false, answerRevealed: false, scoreboardVisible: false,
+          matrixHideTotals: false, finalRevealCount: 1, timerLeft: 15, timerRunning: false
+        }
+      };
+    }
+
+    const Store = {
+      state: createDefaultState(),
+      load() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const p = JSON.parse(raw), def = createDefaultState();
+            this.state = {
+              ...def, ...p,
+              settings: { ...def.settings, ...(p.settings || {}) },
+              posters: { ...def.posters, ...(p.posters || {}) },
+              roundLabels: { ...def.roundLabels, ...(p.roundLabels || {}) },
+              roundSkipCatTitle: { ...def.roundSkipCatTitle, ...(p.roundSkipCatTitle || {}) },
+              shortcuts: { ...DEFAULT_SHORTCUTS, ...(p.shortcuts || {}) },
+              view: { ...def.view, ...(p.view || {}) }
+            };
+          }
+        } catch (e) {}
+      },
+      save() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...this.state, undoStack: [] })); } catch (e) {} },
+      pushUndo() {
+        this.state.undoStack.push(JSON.stringify({ teams: this.state.teams, scoresMap: this.state.scoresMap, statusMap: this.state.statusMap, view: this.state.view }));
+        if (this.state.undoStack.length > 25) this.state.undoStack.shift();
+      },
+      recalcTotals() {
+        this.state.teams.forEach(t => {
+          const map = this.state.scoresMap[t.id] || {};
+          if (Object.keys(map).length > 0) t.score = Object.values(map).reduce((a, b) => a + (Number(b) || 0), 0);
+        });
+      },
+      getRoundTotal(teamId, roundNum) {
+        let sum = 0;
+        const map = this.state.scoresMap[teamId] || {};
+        this.state.categories.filter(c => Number(c.round) === Number(roundNum)).forEach(cat => cat.questions.forEach(q => { sum += Number(map[q.id] || 0); }));
+        if (sum === 0 && Object.keys(map).length === 0) {
+          const base = Number(this.state.teams.find(t => t.id === teamId)?.score || 0);
+          return roundNum === 1 ? Math.round(base * 0.3) : roundNum === 2 ? Math.round(base * 0.35) : base - Math.round(base * 0.65);
+        }
+        return sum;
+      },
+      getCumulativeTotal(teamId, upToRound) {
+        let sum = 0;
+        for (let r = 1; r <= upToRound; r++) sum += this.getRoundTotal(teamId, r);
+        return sum;
+      }
+    };
+
+    let snowId = null, confettiId = null;
+    const Effects = {
+      startSnow() {
+        const c = document.getElementById('snow-canvas');
+        if (!c || !Store.state.settings.snowEnabled || Store.state.settings.theme !== 'christmas' || Store.state.settings.reducedMotion) { this.stopSnow(); return; }
+        c.style.display = 'block'; c.width = window.innerWidth; c.height = window.innerHeight;
+        const ctx = c.getContext('2d');
+        const flakes = Array.from({ length: 55 }, () => ({ x: Math.random() * c.width, y: Math.random() * c.height, r: 1.2 + Math.random() * 2.5, vy: 0.5 + Math.random() * 1.1, vx: (Math.random() - 0.5) * 0.4 }));
+        cancelAnimationFrame(snowId);
+        const loop = () => {
+          if (Store.state.settings.theme !== 'christmas' || !Store.state.settings.snowEnabled || Store.state.settings.reducedMotion) { c.style.display = 'none'; return; }
+          ctx.clearRect(0, 0, c.width, c.height); ctx.fillStyle = 'rgba(255,255,255,0.65)';
+          flakes.forEach(f => { f.x += f.vx; f.y += f.vy; if (f.y > c.height + 10) { f.y = -8; f.x = Math.random() * c.width; } ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill(); });
+          snowId = requestAnimationFrame(loop);
+        };
+        loop();
+      },
+      stopSnow() { cancelAnimationFrame(snowId); const c = document.getElementById('snow-canvas'); if (c) c.style.display = 'none'; },
+      stopConfetti() { cancelAnimationFrame(confettiId); confettiId = null; const c = document.getElementById('confetti-canvas'); if (c) { c.style.display = 'none'; const ctx = c.getContext('2d'); if (ctx) ctx.clearRect(0, 0, c.width, c.height); } },
+      launchPersistentConfetti(rank = 1) {
+        this.stopConfetti();
+        if (!Store.state.settings.confettiEnabled || Store.state.settings.reducedMotion) return;
+        const c = document.getElementById('confetti-canvas'); if (!c) return;
+        c.style.display = 'block'; c.width = window.innerWidth; c.height = window.innerHeight;
+        const ctx = c.getContext('2d');
+        const isXmas = Store.state.settings.theme === 'christmas';
+        const colors = rank === 1 ? (isXmas ? ['#ffd700', '#dc2626', '#059669', '#ffffff'] : ['#ffd700', '#38bdf8', '#ffffff', '#f43f5e']) : ['#e2e8f0', '#ffd700', '#cd7f32'];
+        const pieces = Array.from({ length: rank === 1 ? 195 : 130 }, () => ({
+          x: Math.random() * c.width, y: -20 - Math.random() * c.height * 0.65,
+          w: 8 + Math.random() * 10, h: 5 + Math.random() * 7,
+          vy: 2.2 + Math.random() * 4.0, vx: (Math.random() - 0.5) * 3.6,
+          color: colors[Math.floor(Math.random() * colors.length)], rot: Math.random() * Math.PI, vRot: (Math.random() - 0.5) * 0.16
+        }));
+        const step = () => {
+          ctx.clearRect(0, 0, c.width, c.height);
+          pieces.forEach(p => {
+            p.x += p.vx; p.y += p.vy; p.rot += p.vRot;
+            if (p.y > c.height + 24) { p.y = -18; p.x = Math.random() * c.width; }
+            ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.fillStyle = p.color; ctx.fillRect(-p.w/2, -p.h/2, p.w, p.h); ctx.restore();
+          });
+          confettiId = requestAnimationFrame(step);
+        };
+        step();
+      }
+    };
+
+    const App = {
+      mode: 'display', remoteUnlocked: false, timerInt: null, scoreboardTimeout: null,
+      rollTimer: null, rollFallbackTimer: null, rollRunId: 0, lastTap: 0, remoteHideAnswer: false, wsTab: 'theme',
+      editRound: 1, editCatIdx: 0, editQIdx: 0, dragSrcQIdx: null, listeningShortcutKey: null,
+
+      init() {
+        Store.load();
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('mode') === 'remote' || window.location.hash === '#remote') this.requestRemoteAccess();
+        this.applyTheme();
+        SyncLayer.init((msg) => {
+          if (msg.type === 'STATE_SYNC') {
+            const prevScreen = Store.state.view.screen;
+            Store.state = msg.payload;
+            this.applyTheme();
+            const v = Store.state.view;
+            if (this.mode === 'display' && prevScreen === v.screen && (v.screen === 'attendance' || v.screen === 'feudBoard' || v.screen === 'catIntro')) {
+              if (v.screen === 'attendance') {
+                Object.keys(v.attendanceRevealed || {}).forEach(id => {
+                  if (v.attendanceRevealed[id]) this.animateFlipElement(document.getElementById(`att-card-${id}`));
+                });
+              } else if (v.screen === 'feudBoard') {
+                Object.keys(v.feudRevealed || {}).forEach(id => {
+                  if (v.feudRevealed[id]) this.animateFlipElement(document.getElementById(`feud-card-${id}`));
+                });
+              } else if (v.screen === 'catIntro' && v.catNameRevealed) {
+                this.animateFlipElement(document.getElementById('cat-flip-card'));
+              }
+            } else {
+              this.render();
+            }
+          }
+          else if (msg.type === 'REMOTE_ACTION' && this.mode === 'display') this.handleAction(msg.action, msg.data);
+        });
+        this.bindKeyboard();
+        this.render();
+      },
+
+      escapeHtml(str) { return String(str ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); },
+      formatPts(val) { const s = Store.state.settings, n = Number(val) || 0; return `${n < 0 ? '-' : ''}${Math.abs(n).toLocaleString('en-US')}${s.suffix || ' pts'}`; },
+      formatPtLabel(pts) { const n = Number(pts) || 1; return n === 1 ? '1 PT' : `${n} PTS`; },
+
+      applyTheme() {
+        const s = Store.state.settings;
+        document.body.setAttribute('data-theme', s.theme || 'royal');
+        document.body.setAttribute('data-reduced-motion', String(!!s.reducedMotion));
+        document.documentElement.style.setProperty('--font-question', `'${s.fontQuestion || 'Montserrat'}', sans-serif`);
+        document.documentElement.style.setProperty('--question-size-px', `${Number(s.questionSizePx) || 64}px`);
+        document.documentElement.style.setProperty('--answer-size-px', `${Number(s.answerSizePx) || 140}px`);
+        document.documentElement.style.setProperty('--score-size-px', `${Number(s.scoreSizePx) || 48}px`);
+        document.documentElement.style.setProperty('--category-size-px', `${Number(s.categorySizePx) || 124}px`);
+        document.documentElement.style.setProperty('--attendance-font-px', `${Number(s.attendanceFontPx) || 34}px`);
+        document.documentElement.style.setProperty('--odometer-duration', s.rollSpeed === 'dramatic' ? '1.85s' : '1.05s');
+        if (s.theme === 'christmas' && s.snowEnabled) Effects.startSnow(); else Effects.stopSnow();
+        const mBtn = document.getElementById('remote-mute-btn'); if (mBtn) mBtn.textContent = s.muted ? '🔇' : '🔊';
+        const rName = document.getElementById('remote-host-name-badge'); if (rName) rName.textContent = Store.state.remoteName || 'HOST-MAIN';
+      },
+
+      requestRemoteAccess() {
+        if (this.remoteUnlocked) { this.switchMode('remote'); return; }
+        const g = document.getElementById('remote-pin-gate');
+        document.getElementById('gate-error-msg').classList.add('hidden');
+        document.getElementById('gate-remote-name').value = '';
+        document.getElementById('gate-remote-pin').value = '';
+        g.classList.remove('hidden'); g.classList.add('flex');
+      },
+      cancelRemoteGate() { const g = document.getElementById('remote-pin-gate'); g.classList.add('hidden'); g.classList.remove('flex'); },
+      verifyRemoteGate() {
+        const n = (document.getElementById('gate-remote-name').value || '').trim().toUpperCase();
+        const p = (document.getElementById('gate-remote-pin').value || '').trim();
+        if (n === (Store.state.remoteName || 'HOST-MAIN').trim().toUpperCase() && p === (Store.state.remotePin || '2026').trim()) {
+          this.remoteUnlocked = true; this.cancelRemoteGate(); this.switchMode('remote'); this.toast('Phone Host Remote Unlocked!', 'emerald');
+        } else { document.getElementById('gate-error-msg').classList.remove('hidden'); }
+      },
+      switchMode(mode, broadcast = true) {
+        this.mode = mode;
+        const d = document.getElementById('display-stage'), r = document.getElementById('remote-view');
+        if (mode === 'remote') { d?.classList.add('hidden'); r?.classList.remove('hidden'); r?.classList.add('flex'); }
+        else { r?.classList.add('hidden'); r?.classList.remove('flex'); d?.classList.remove('hidden'); }
+        this.render(); if (broadcast) this.broadcastState();
+      },
+      broadcastState() { SyncLayer.broadcast({ type: 'STATE_SYNC', payload: Store.state }); },
+      toast(msg, color = 'sky') {
+        const c = document.getElementById('toast-container'); if (!c) return;
+        const cls = { sky: 'bg-sky-500 text-slate-950', emerald: 'bg-emerald-500 text-slate-950', amber: 'bg-amber-400 text-slate-950', rose: 'bg-rose-600 text-white' }[color] || 'bg-sky-500 text-slate-950';
+        const d = document.createElement('div'); d.className = `px-4 py-2 rounded-xl font-bold text-xs shadow-xl ${cls}`; d.textContent = msg;
+        c.appendChild(d); setTimeout(() => d.remove(), 2200);
+      },
+      confirm(title, message, onOk) {
+        const m = document.getElementById('confirm-modal');
+        document.getElementById('confirm-title').textContent = title; document.getElementById('confirm-message').textContent = message;
+        m.classList.remove('hidden'); m.classList.add('flex');
+        const close = () => { m.classList.add('hidden'); m.classList.remove('flex'); };
+        document.getElementById('confirm-cancel').onclick = close;
+        document.getElementById('confirm-ok').onclick = () => { close(); onOk(); };
+      },
+      openVaryingModal() {
+        const q = this.getCurrentQ(); if (!q) return;
+        const m = document.getElementById('varying-modal'), inp = document.getElementById('varying-points-input');
+        inp.value = q.points || 1; m.classList.remove('hidden'); m.classList.add('flex');
+        setTimeout(() => { inp.focus(); inp.select(); }, 30);
+      },
+      closeVaryingModal() { const m = document.getElementById('varying-modal'); m.classList.add('hidden'); m.classList.remove('flex'); },
+      saveVaryingModal() {
+        const q = this.getCurrentQ(); if (!q) return this.closeVaryingModal();
+        const val = Number(document.getElementById('varying-points-input').value);
+        q.points = isNaN(val) ? 1 : Math.max(0, val);
+        Store.save(); this.closeVaryingModal(); this.render(); this.broadcastState();
+      },
+      openMatrixQuestionModal(catIdx, qIdx) {
+        const cat = Store.state.categories[catIdx], q = cat?.questions[qIdx]; if (!cat || !q) return;
+        const card = document.getElementById('matrix-q-modal-card');
+        card.innerHTML = `
+          <div class="flex items-center justify-between border-b border-white/15 pb-3">
+            <div><div class="text-[10px] uppercase tracking-widest text-[#facc15] font-black">Round ${cat.round} • ${this.escapeHtml(cat.name)}</div><h3 class="font-display font-black text-2xl text-white">Q${qIdx + 1} Confirmation &amp; Scores</h3></div>
+            <button onclick="App.closeMatrixQuestionModal()" class="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 font-bold cursor-pointer">✕</button>
+          </div>
+          <div class="space-y-2 bg-black/30 rounded-xl p-4 border border-white/10">
+            <div class="text-[10px] uppercase font-bold text-sky-300">Question</div><div class="text-base font-bold text-white">${this.escapeHtml(q.text)}</div>
+            <div class="text-[10px] uppercase font-bold text-emerald-300 pt-2">Answer</div><div class="text-xl font-black text-[#facc15]">${this.escapeHtml(q.answer)}</div>
+          </div>
+          <div class="space-y-2">
+            ${Store.state.teams.map(t => {
+              const cur = Number((Store.state.scoresMap[t.id] || {})[q.id] || 0);
+              return `<div class="flex items-center justify-between gap-2 bg-white/5 rounded-xl px-3 py-2 border border-white/10">
+                <span class="font-bold text-sm truncate">${this.escapeHtml(t.name)}</span>
+                <div class="flex items-center gap-1.5">
+                  <button onclick="App.setMatrixTeamScore('${t.id}','${q.id}',${Number(q.points)||1},'correct',${catIdx},${qIdx})" class="px-2.5 py-1 rounded bg-emerald-600 text-white text-xs font-black cursor-pointer">+${q.points||1}</button>
+                  <button onclick="App.setMatrixTeamScore('${t.id}','${q.id}',0,'',${catIdx},${qIdx})" class="px-2.5 py-1 rounded bg-slate-700 text-white text-xs font-bold cursor-pointer">0</button>
+                  <input type="number" value="${cur}" onchange="App.setMatrixTeamScore('${t.id}','${q.id}',Number(this.value)||0,'custom',${catIdx},${qIdx})" class="w-16 px-2 py-1 rounded bg-slate-950 border border-[#facc15]/60 text-[#facc15] font-black text-xs text-right" />
+                </div>
+              </div>`;
+            }).join('')}
+          </div>
+          <div class="flex justify-end pt-2"><button onclick="App.closeMatrixQuestionModal()" class="px-5 py-2.5 rounded-xl bg-[#facc15] text-[#000a36] font-black text-xs uppercase cursor-pointer">Done</button></div>
+        `;
+        const m = document.getElementById('matrix-q-modal'); m.classList.remove('hidden'); m.classList.add('flex');
+      },
+      closeMatrixQuestionModal() { const m = document.getElementById('matrix-q-modal'); m.classList.add('hidden'); m.classList.remove('flex'); },
+      setMatrixTeamScore(teamId, qId, val, status, catIdx, qIdx) {
+        Store.pushUndo();
+        if (!Store.state.scoresMap[teamId]) Store.state.scoresMap[teamId] = {};
+        if (!Store.state.statusMap[teamId]) Store.state.statusMap[teamId] = {};
+        Store.state.scoresMap[teamId][qId] = Number(val) || 0;
+        if (status) Store.state.statusMap[teamId][qId] = status; else delete Store.state.statusMap[teamId][qId];
+        Store.recalcTotals(); Store.save(); this.render(); this.broadcastState(); this.openMatrixQuestionModal(catIdx, qIdx);
+      },
+      toggleMute() { Store.state.settings.muted = !Store.state.settings.muted; this.applyTheme(); Store.save(); },
+      toggleRemoteAnswer() { this.remoteHideAnswer = !this.remoteHideAnswer; this.renderRemote(); },
+      toggleRemoteAccordion(key) { document.getElementById(`remote-acc-${key}`)?.classList.toggle('hidden'); },
+      cycleTeamScore(teamId) {
+        const q = this.getCurrentQ(); if (!q) return;
+        Store.pushUndo();
+        if (!Store.state.scoresMap[teamId]) Store.state.scoresMap[teamId] = {};
+        if (!Store.state.statusMap[teamId]) Store.state.statusMap[teamId] = {};
+        const cur = Store.state.statusMap[teamId][q.id], pts = Number(q.points || 1), pen = Store.state.settings.deductIncorrect ? -pts : 0;
+        if (!cur) { Store.state.statusMap[teamId][q.id] = 'correct'; Store.state.scoresMap[teamId][q.id] = pts; AudioEngine.play('chime'); }
+        else if (cur === 'correct') { Store.state.statusMap[teamId][q.id] = 'incorrect'; Store.state.scoresMap[teamId][q.id] = pen; AudioEngine.play('buzzer'); }
+        else { delete Store.state.statusMap[teamId][q.id]; delete Store.state.scoresMap[teamId][q.id]; AudioEngine.play('next'); }
+        Store.recalcTotals(); Store.save(); this.render(); this.broadcastState();
+      },
+      sendRemote(action, data = {}) {
+        const now = Date.now(); if (now - this.lastTap < 160) return; this.lastTap = now;
+        this.handleAction(action, data); SyncLayer.broadcast({ type: 'REMOTE_ACTION', action, data });
+      },
+      /* Smooth 3D flip helper — forces a clean frame so the CSS transition always fires */
+      animateFlipElement(el) {
+        if (!el || el.classList.contains('is-flipped')) return;
+        void el.offsetWidth;
+        requestAnimationFrame(() => el.classList.add('is-flipped'));
+      },
+
+      handleAction(action, data = {}) {
+        const v = Store.state.view;
+        switch (action) {
+          case 'ADVANCE': {
+            const didFlip = this.advance();
+            if (didFlip) return;
+            break;
+          }
+          case 'PREV': this.goPrev(); break;
+          case 'NEXT_QUESTION': this.nextQuestionOnly(); break;
+          case 'FLIP_NEXT': this.flipNextCurrentScreen(); return;
+          case 'REVEAL':
+            if (v.screen === 'question' && !v.answerRevealed) {
+              Store.pushUndo(); v.answerRevealed = true; this.stopTimer(); AudioEngine.play('chime');
+              clearTimeout(this.scoreboardTimeout);
+              const delay = Number(Store.state.settings.scoreboardDelaySec || 0) * 1000;
+              if (delay > 0) this.scoreboardTimeout = setTimeout(() => { Store.state.view.scoreboardVisible = true; this.render(); this.broadcastState(); }, delay);
+              else v.scoreboardVisible = true;
+            } else if (v.screen === 'catIntro' && !v.catNameRevealed) { this.flipCategoryBox(); return; }
+            else if (v.screen === 'attendance') { this.flipNextAttendanceTile(); return; }
+            else if (v.screen === 'feudBoard') { this.flipNextFeudRow(); return; }
+            break;
+          case 'TOGGLE_SCOREBOARD': v.scoreboardVisible = !v.scoreboardVisible; break;
+          case 'TIMER_START': this.startTimer(); break;
+          case 'TIMER_PAUSE': this.stopTimer(); break;
+          case 'TIMER_RESET': { this.stopTimer(); const q = this.getCurrentQ(); v.timerLeft = q?.timer || Store.state.settings.defaultTimerSec; break; }
+          case 'MARK_TEAM': {
+            const q = this.getCurrentQ(); if (!q) break;
+            Store.pushUndo(); const { teamId, isCorrect } = data;
+            if (!Store.state.scoresMap[teamId]) Store.state.scoresMap[teamId] = {};
+            if (!Store.state.statusMap[teamId]) Store.state.statusMap[teamId] = {};
+            const pts = Number(q.points || 1), pen = Store.state.settings.deductIncorrect ? -pts : 0;
+            Store.state.scoresMap[teamId][q.id] = isCorrect ? pts : pen;
+            Store.state.statusMap[teamId][q.id] = isCorrect ? 'correct' : 'incorrect';
+            Store.recalcTotals(); AudioEngine.play(isCorrect ? 'chime' : 'buzzer'); break;
+          }
+          case 'MARK_ALL': {
+            const q = this.getCurrentQ(); if (!q) break;
+            Store.pushUndo(); const isCorrect = !!data.isCorrect, pts = Number(q.points || 1), pen = Store.state.settings.deductIncorrect ? -pts : 0;
+            Store.state.teams.forEach(t => {
+              if (!Store.state.scoresMap[t.id]) Store.state.scoresMap[t.id] = {};
+              if (!Store.state.statusMap[t.id]) Store.state.statusMap[t.id] = {};
+              Store.state.scoresMap[t.id][q.id] = isCorrect ? pts : pen;
+              Store.state.statusMap[t.id][q.id] = isCorrect ? 'correct' : 'incorrect';
+            });
+            Store.recalcTotals(); AudioEngine.play(isCorrect ? 'chime' : 'buzzer'); break;
+          }
+          case 'JUMP_FEUD': v.feudRound = data.round || 1; v.feudRevealed = {}; v.screen = 'feudBoard'; break;
+          case 'SHOW_COMPLETE': v.screen = 'completeResults'; break;
+          case 'SHOW_MATRIX': v.screen = 'matrix'; break;
+          case 'SHOW_FINAL': v.screen = 'final'; v.finalRevealCount = 1; Store.save(); this.render(); this.broadcastState(); this.triggerFinalRevealEffects(); return;
+        }
+        Store.save(); this.render(); this.broadcastState();
+      },
+
+      getCurrentCat() { return Store.state.categories[Store.state.view.catIndex] || null; },
+      getCurrentQ() { const c = this.getCurrentCat(); return c ? (c.questions[Store.state.view.qIndex] || null) : null; },
+
+      flipCategoryBox() {
+        const v = Store.state.view; v.catNameRevealed = true;
+        this.animateFlipElement(document.getElementById('cat-flip-card'));
+        const btn = document.getElementById('cat-action-btn'); if (btn) btn.textContent = 'Start Questions →';
+        AudioEngine.playDing(); Store.save(); this.broadcastState();
+      },
+      flipNextCurrentScreen() {
+        const v = Store.state.view;
+        if (v.screen === 'attendance') this.flipNextAttendanceTile();
+        else if (v.screen === 'feudBoard') this.flipNextFeudRow();
+        else if (v.screen === 'catIntro' && !v.catNameRevealed) this.flipCategoryBox();
+      },
+      getAttendanceOrderIndices() {
+        const n = Store.state.teams.length, rows = Math.ceil(n / 2), order = [];
+        for (let r = 0; r < rows; r++) order.push(r);
+        for (let r = rows; r < n; r++) order.push(r);
+        return order;
+      },
+      flipNextAttendanceTile() {
+        const v = Store.state.view, order = this.getAttendanceOrderIndices();
+        for (let idx of order) {
+          const t = Store.state.teams[idx];
+          if (t && !v.attendanceRevealed[t.id]) {
+            v.attendanceRevealed[t.id] = true;
+            this.animateFlipElement(document.getElementById(`att-card-${t.id}`));
+            AudioEngine.playDing(); Store.save(); this.broadcastState(); return true;
+          }
+        }
+        return false;
+      },
+      flipAllAttendance() {
+        Store.state.teams.forEach(t => { Store.state.view.attendanceRevealed[t.id] = true; this.animateFlipElement(document.getElementById(`att-card-${t.id}`)); });
+        AudioEngine.playDing(); Store.save(); this.broadcastState();
+      },
+      flipNextFeudRow() {
+        const v = Store.state.view, rNum = v.feudRound || 1;
+        const listDesc = Store.state.teams.map(t => ({ ...t, total: Store.getCumulativeTotal(t.id, rNum) })).sort((a, b) => b.total - a.total);
+        for (let i = listDesc.length - 1; i >= 0; i--) {
+          const team = listDesc[i];
+          if (!v.feudRevealed[team.id]) {
+            v.feudRevealed[team.id] = true;
+            this.animateFlipElement(document.getElementById(`feud-card-${team.id}`));
+            AudioEngine.playRevealSound(i + 1); Store.save(); this.broadcastState(); return true;
+          }
+        }
+        return false;
+      },
+      nextQuestionOnly() {
+        const v = Store.state.view, cat = this.getCurrentCat();
+        clearTimeout(this.scoreboardTimeout); this.stopTimer();
+        if (v.screen === 'question' && cat && v.qIndex < cat.questions.length - 1) {
+          v.qIndex++; v.answerRevealed = false; v.scoreboardVisible = false;
+          v.timerLeft = cat.questions[v.qIndex].timer || Store.state.settings.defaultTimerSec; AudioEngine.play('next');
+        } else this.advance();
+      },
+      prevQuestionOnly() {
+        const v = Store.state.view, cat = this.getCurrentCat();
+        clearTimeout(this.scoreboardTimeout); this.stopTimer();
+        if (v.screen === 'question') {
+          if (v.qIndex > 0) { v.qIndex--; v.answerRevealed = false; v.scoreboardVisible = false; v.timerLeft = cat.questions[v.qIndex].timer || Store.state.settings.defaultTimerSec; AudioEngine.play('next'); }
+          else if (v.catIndex > 0) { v.catIndex--; const prevCat = Store.state.categories[v.catIndex]; v.qIndex = Math.max(0, prevCat.questions.length - 1); v.answerRevealed = false; v.scoreboardVisible = false; v.timerLeft = prevCat.questions[v.qIndex].timer || Store.state.settings.defaultTimerSec; AudioEngine.play('next'); }
+        }
+      },
+      goPrev() {
+        const v = Store.state.view;
+        if (v.screen === 'final' && v.finalRevealCount > 1) { v.finalRevealCount--; AudioEngine.play('next'); }
+        else if (v.screen === 'finalTitle') v.screen = 'matrix';
+        else if (v.screen === 'matrix') v.screen = 'completeResults';
+        else if (v.screen === 'completeResults') v.screen = 'final';
+        else if (v.screen === 'feudBoard') v.screen = 'titleInterlude';
+      },
+      enterRoundCategoryOrQuestion(catIndex) {
+        const v = Store.state.view; v.catIndex = catIndex; v.qIndex = 0;
+        const cat = Store.state.categories[catIndex], skip = !!(cat && Store.state.roundSkipCatTitle[cat.round]);
+        v.catNameRevealed = false; v.answerRevealed = false; v.scoreboardVisible = false;
+        if (skip) { v.timerLeft = cat.questions[0]?.timer || Store.state.settings.defaultTimerSec; v.screen = 'question'; }
+        else v.screen = 'catIntro';
+      },
+      advance() {
+        const v = Store.state.view;
+        clearTimeout(this.scoreboardTimeout); clearTimeout(this.rollTimer); clearTimeout(this.rollFallbackTimer); this.stopTimer();
+        if (v.screen === 'opening') { v.screen = 'sponsors'; AudioEngine.play('next'); }
+        else if (v.screen === 'sponsors') { v.screen = 'instructions'; AudioEngine.play('next'); }
+        else if (v.screen === 'instructions') { v.attendanceRevealed = {}; v.screen = 'attendance'; AudioEngine.play('next'); }
+        else if (v.screen === 'attendance') { if (this.flipNextAttendanceTile()) return true; v.screen = 'areYouReady'; AudioEngine.play('next'); }
+        else if (v.screen === 'areYouReady') { v.introRound = 1; v.screen = 'roundIntro'; AudioEngine.play('next'); }
+        else if (v.screen === 'roundIntro') { const firstIdx = Store.state.categories.findIndex(c => Number(c.round) === Number(v.introRound)); this.enterRoundCategoryOrQuestion(firstIdx >= 0 ? firstIdx : 0); AudioEngine.play('next'); }
+        else if (v.screen === 'catIntro') {
+          if (!v.catNameRevealed) { this.flipCategoryBox(); return true; }
+          v.qIndex = 0; v.answerRevealed = false; v.scoreboardVisible = false; v.timerLeft = this.getCurrentQ()?.timer || Store.state.settings.defaultTimerSec; v.screen = 'question'; AudioEngine.play('next');
+        } else if (v.screen === 'question') {
+          if (!v.answerRevealed) { this.handleAction('REVEAL'); return true; }
+          const cat = this.getCurrentCat();
+          if (cat && v.qIndex < cat.questions.length - 1) { v.qIndex++; v.answerRevealed = false; v.scoreboardVisible = false; v.timerLeft = cat.questions[v.qIndex].timer || Store.state.settings.defaultTimerSec; AudioEngine.play('next'); }
+          else {
+            const nextCat = Store.state.categories[v.catIndex + 1];
+            if (nextCat && Number(nextCat.round) === Number(cat.round)) { this.enterRoundCategoryOrQuestion(v.catIndex + 1); AudioEngine.play('next'); }
+            else if (Number(cat.round) === 1) { v.interludeNext = 'feud1'; v.screen = 'break'; AudioEngine.play('next'); }
+            else if (Number(cat.round) === 2) { v.interludeNext = 'feud2'; v.screen = 'break'; AudioEngine.play('next'); }
+            else { v.interludeNext = 'final'; v.screen = 'tally'; AudioEngine.play('next'); }
+          }
+        } else if (v.screen === 'break' || v.screen === 'tally') { v.screen = 'announcement'; AudioEngine.play('next'); }
+        else if (v.screen === 'announcement') { v.screen = 'titleInterlude'; AudioEngine.play('next'); }
+        else if (v.screen === 'titleInterlude') {
+          if (v.interludeNext === 'feud1') { v.feudRound = 1; v.feudRevealed = {}; v.screen = 'feudBoard'; AudioEngine.play('next'); }
+          else if (v.interludeNext === 'feud2') { v.feudRound = 2; v.feudRevealed = {}; v.screen = 'feudBoard'; AudioEngine.play('next'); }
+          else { v.screen = 'final'; v.finalRevealCount = 1; Store.save(); this.render(); this.broadcastState(); this.triggerFinalRevealEffects(); return true; }
+        } else if (v.screen === 'feudBoard') { if (this.flipNextFeudRow()) return true; v.introRound = (v.feudRound || 1) + 1; v.screen = 'roundIntro'; AudioEngine.play('next'); }
+        else if (v.screen === 'final') {
+          if (v.finalRevealCount < Store.state.teams.length) { v.finalRevealCount++; Store.save(); this.render(); this.broadcastState(); this.triggerFinalRevealEffects(); return true; }
+          else { Effects.stopConfetti(); v.screen = 'completeResults'; AudioEngine.play('next'); }
+        } else if (v.screen === 'completeResults') { v.screen = 'matrix'; AudioEngine.play('next'); }
+        else if (v.screen === 'matrix') { v.screen = 'finalTitle'; AudioEngine.play('next'); }
+        else if (v.screen === 'finalTitle') { v.screen = 'opening'; AudioEngine.play('next'); }
+        return false;
+      },
+
+      startTimer() {
+        if (this.timerInt) return;
+        Store.state.view.timerRunning = true;
+        this.timerInt = setInterval(() => {
+          if (Store.state.view.timerLeft > 0) {
+            Store.state.view.timerLeft--;
+            if (Store.state.view.timerLeft <= 5 && Store.state.view.timerLeft > 0) AudioEngine.playRouletteTickSound(0.8);
+            const dt = document.getElementById('display-timer'); if (dt) dt.textContent = `${Store.state.view.timerLeft}s`;
+            const rt = document.getElementById('remote-timer-display'); if (rt) rt.textContent = `${Store.state.view.timerLeft}s`;
+          } else { this.stopTimer(); AudioEngine.play('timeup'); this.toast("TIME'S UP!", 'rose'); }
+        }, 1000);
+      },
+      stopTimer() { clearInterval(this.timerInt); this.timerInt = null; Store.state.view.timerRunning = false; },
+
+      normalizeKey(e) { if (e.code === 'Space') return 'Space'; if (e.key === 'Enter') return 'Enter'; if (e.key.length === 1) return e.key.toLowerCase(); return e.key; },
+
+      bindKeyboard() {
+        window.addEventListener('keydown', (e) => {
+          if (this.listeningShortcutKey) {
+            e.preventDefault(); Store.state.shortcuts[this.listeningShortcutKey] = this.normalizeKey(e);
+            this.listeningShortcutKey = null; Store.save(); this.renderWorkspace(); return;
+          }
+          const tag = (e.target.tagName || '').toLowerCase();
+          if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable) return;
+          if (e.key === 'Escape') { this.closeWorkspace(); return; }
+          const sc = Store.state.shortcuts || DEFAULT_SHORTCUTS, k = this.normalizeKey(e), screen = Store.state.view.screen;
+          if (screen === 'question') {
+            if (k === sc.timerToggle) { e.preventDefault(); this.handleAction(Store.state.view.timerRunning ? 'TIMER_PAUSE' : 'TIMER_START'); }
+            else if (k === sc.reveal) { e.preventDefault(); this.handleAction('REVEAL'); }
+            else if (k === sc.scoreboardToggle) { e.preventDefault(); this.handleAction('TOGGLE_SCOREBOARD'); }
+            else if (k === sc.varyingModal) { e.preventDefault(); this.openVaryingModal(); }
+            else if (k === sc.allCorrect) { e.preventDefault(); this.handleAction('MARK_ALL', { isCorrect: true }); }
+            else if (k === sc.allWrong) { e.preventDefault(); this.handleAction('MARK_ALL', { isCorrect: false }); }
+            else if (k === sc.nextQuestion) { e.preventDefault(); this.nextQuestionOnly(); Store.save(); this.render(); this.broadcastState(); }
+            else if (k === sc.prevQuestion) { e.preventDefault(); this.prevQuestionOnly(); Store.save(); this.render(); this.broadcastState(); }
+            return;
+          }
+          if (k === sc.flipNext) { e.preventDefault(); this.handleAction('FLIP_NEXT'); }
+          else if (k === sc.advance || k === sc.reveal) { e.preventDefault(); this.handleAction('ADVANCE'); }
+          else if (e.key === 'ArrowLeft' || e.key === 'Backspace') {
+            if (['feudBoard', 'final', 'completeResults', 'matrix', 'finalTitle'].includes(screen)) { e.preventDefault(); this.handleAction('PREV'); }
+          }
+        });
+      },
+
+      render() { if (this.mode === 'remote') this.renderRemote(); else this.renderDisplay(); },
+
+      renderPosterPlaceholder(label, title, subtitle, bgUrl, btnText, btnAction) {
+        return `
+          <div class="relative w-full h-full flex flex-col items-center justify-center ${bgUrl ? 'p-0' : 'p-8'} text-center">
+            ${bgUrl ? `<img src="${bgUrl}" alt="${this.escapeHtml(label || 'Poster')}" class="poster-fullscreen" />` : `
+              <div class="border-2 border-dashed border-[#facc15]/60 rounded-3xl px-12 sm:px-16 py-16 bg-black/25 backdrop-blur-sm max-w-4xl w-full shadow-2xl">
+                <div class="text-[12px] uppercase tracking-[0.3em] text-[#facc15] font-black mb-3">${label}</div>
+                <h1 class="font-display font-black text-5xl sm:text-7xl text-white uppercase white-drop-shadow">${title}</h1>
+                ${subtitle ? `<p class="text-slate-200 mt-4 text-lg font-semibold">${subtitle}</p>` : ''}
+              </div>
+            `}
+            <button onclick="${btnAction}" class="fixed bottom-5 right-20 z-30 px-8 py-3.5 rounded-xl bg-[#facc15] hover:bg-yellow-300 text-[#000a36] font-display font-black text-sm uppercase shadow-xl cursor-pointer">${btnText}</button>
+          </div>
+        `;
+      },
+
+      renderDisplay() {
+        const c = document.getElementById('screen-container'); if (!c) return;
+        const v = Store.state.view, s = Store.state.settings, p = Store.state.posters;
+        if (v.screen !== 'final') Effects.stopConfetti();
+
+        if (v.screen === 'opening') {
+          c.innerHTML = this.renderPosterPlaceholder('Title Deck Poster', this.escapeHtml(Store.state.eventTitle), 'Upload a full-page Title Poster in Workspace → Posters', p.opening, 'Start →', "App.handleAction('ADVANCE')");
+        } else if (v.screen === 'sponsors') {
+          const lines = (p.sponsorsText || '').split('\n').filter(Boolean);
+          c.innerHTML = p.sponsors
+            ? this.renderPosterPlaceholder('Sponsor Poster', '', '', p.sponsors, 'Proceed →', "App.handleAction('ADVANCE')")
+            : this.renderPosterPlaceholder('Sponsor & Venue Page', 'Sponsors & Venue', lines.join(' • '), '', 'Proceed →', "App.handleAction('ADVANCE')");
+        } else if (v.screen === 'instructions') {
+          const lines = (p.instructionsText || '').split('\n').filter(Boolean);
+          c.innerHTML = p.instructions
+            ? this.renderPosterPlaceholder('Instructions Poster', '', '', p.instructions, 'Proceed to Attendance →', "App.handleAction('ADVANCE')")
+            : `
+              <div class="relative w-full h-full flex items-center justify-center p-8">
+                <div class="stage-surface rounded-3xl max-w-4xl w-full p-10 sm:p-14 border-2 border-[#facc15]/60 shadow-2xl">
+                  <div class="text-[11px] uppercase tracking-[0.25em] text-[#facc15] font-black mb-2">Instructions Page</div>
+                  <h2 class="font-display font-black text-4xl sm:text-5xl text-[#facc15] uppercase tracking-wider mb-6">Instructions</h2>
+                  <ul class="space-y-4 text-xl sm:text-2xl font-semibold leading-relaxed">${lines.map(l => `<li>${this.escapeHtml(l)}</li>`).join('')}</ul>
+                </div>
+                <button onclick="App.handleAction('ADVANCE')" class="fixed bottom-5 right-20 z-30 px-8 py-3.5 rounded-xl bg-[#facc15] text-[#000a36] font-display font-black text-sm uppercase shadow-xl cursor-pointer">Proceed to Attendance →</button>
+              </div>
+            `;
+        } else if (v.screen === 'attendance') {
+          const teams = Store.state.teams, rows = Math.max(1, Math.ceil(teams.length / 2));
+          c.innerHTML = `
+            <div class="w-full h-full flex flex-col justify-between p-6 sm:p-10">
+              <div class="text-center shrink-0"><div class="text-xs uppercase tracking-[0.28em] text-[#facc15] font-black mb-1">Attendance Roll Call • Space to Flip</div><h1 class="font-montserrat font-black text-4xl sm:text-6xl uppercase text-white white-drop-shadow">Participating Teams</h1></div>
+              <div class="flex-1 w-full max-w-6xl mx-auto grid grid-cols-1 sm:grid-cols-2 gap-4 py-6 items-stretch" style="grid-template-rows: repeat(${rows}, minmax(72px, 1fr)); grid-auto-flow: column;">
+                ${teams.map((t, i) => `
+                  <div class="flip-scene h-full" onclick="App.flipAttendanceById('${t.id}')">
+                    <div id="att-card-${t.id}" class="flip-card-3d ${v.attendanceRevealed[t.id] ? 'is-flipped' : ''}">
+                      <div class="flip-face flip-front justify-between px-6"><span class="font-montserrat font-black text-2xl sm:text-3xl text-[#facc15]">#${i + 1}</span><span class="font-montserrat font-bold text-sm sm:text-base text-slate-300 tracking-widest uppercase">Tap / Space to Reveal</span></div>
+                      <div class="flip-face flip-back justify-center px-5 text-center border-[#facc15]"><span class="font-montserrat font-black text-white uppercase leading-tight break-words w-full" style="font-size: var(--attendance-font-px);">${this.escapeHtml(t.name)}</span></div>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+              <div class="flex justify-end gap-3 pr-16 shrink-0">
+                <button onclick="App.flipAllAttendance()" class="px-5 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs uppercase cursor-pointer">Flip All</button>
+                <button onclick="App.handleAction('ADVANCE')" class="px-7 py-2.5 rounded-xl bg-[#facc15] text-[#000a36] font-display font-black text-xs uppercase cursor-pointer">Next →</button>
+              </div>
+            </div>
+          `;
+        } else if (v.screen === 'areYouReady') {
+          c.innerHTML = `<div class="w-full h-full flex flex-col items-center justify-center p-8 text-center"><div class="stage-surface glow-gold rounded-3xl px-12 sm:px-20 py-16 max-w-4xl w-full podium-animate"><div class="font-montserrat text-sm sm:text-lg uppercase tracking-[0.3em] text-[#facc15] font-black mb-4">All Teams Accounted For</div><h1 class="font-montserrat font-black text-6xl sm:text-8xl uppercase text-white white-drop-shadow leading-none">Are You Ready?</h1><button onclick="App.handleAction('ADVANCE')" class="mt-12 px-12 py-4 rounded-2xl bg-[#facc15] hover:bg-yellow-300 text-[#000a36] font-montserrat font-black text-2xl uppercase shadow-2xl cursor-pointer">Let’s Play →</button></div></div>`;
+        } else if (v.screen === 'roundIntro') {
+          const rNum = v.introRound || 1, rTitle = Store.state.roundLabels[rNum] || `ROUND ${rNum}`;
+          c.innerHTML = `<div class="w-full h-full flex flex-col items-center justify-center text-center p-8"><div class="font-montserrat text-sm sm:text-lg uppercase tracking-[0.32em] text-[#facc15] font-black mb-4">ROUND ${rNum}</div><h1 class="font-montserrat font-black text-7xl sm:text-9xl uppercase text-white white-drop-shadow">${this.escapeHtml(rTitle)}</h1><button onclick="App.handleAction('ADVANCE')" class="mt-12 px-10 py-4 rounded-2xl bg-[#facc15] hover:bg-yellow-300 text-[#000a36] font-montserrat font-black text-xl uppercase shadow-xl cursor-pointer">Begin Round →</button></div>`;
+        } else if (v.screen === 'catIntro') {
+          const cat = this.getCurrentCat(), rLabel = Store.state.roundLabels[cat.round] || `ROUND ${cat.round}`;
+          c.innerHTML = `
+            <div class="w-full h-full flex flex-col items-center justify-center text-center p-6 sm:p-10">
+              <div class="font-montserrat text-lg sm:text-2xl uppercase tracking-[0.28em] font-black text-[#facc15] mb-2">${this.escapeHtml(rLabel)}</div>
+              <div class="font-montserrat font-bold text-lg sm:text-2xl uppercase tracking-[0.22em] text-sky-300 mb-7">The Category Is</div>
+              <div class="flip-scene cat-flip-box" onclick="App.flipCategoryBox()">
+                <div id="cat-flip-card" class="flip-card-3d ${v.catNameRevealed ? 'is-flipped' : ''}">
+                  <div class="flip-face flip-front justify-center border-4 border-[#facc15]"><span class="font-montserrat font-black text-2xl sm:text-4xl text-[#facc15] tracking-[0.25em] uppercase">Press Space to Flip</span></div>
+                  <div class="flip-face flip-back cat-flip-back justify-center px-8"><h1 class="font-montserrat font-black uppercase text-white leading-none tracking-tight w-full text-center" style="font-size: clamp(3rem, 8.5vw, var(--category-size-px));">${this.escapeHtml(cat.name)}</h1></div>
+                </div>
+              </div>
+              <button id="cat-action-btn" onclick="App.handleAction('ADVANCE')" class="mt-10 px-10 py-4 rounded-xl bg-[#facc15] text-[#000a36] font-montserrat font-black text-lg uppercase shadow-xl cursor-pointer">${v.catNameRevealed ? 'Start Questions →' : 'Flip Category (Space)'}</button>
+            </div>
+          `;
+        } else if (v.screen === 'question') {
+          const cat = this.getCurrentCat(), q = this.getCurrentQ(), isVarying = q.pointMode === 'Varying';
+          const rLabel = Store.state.roundLabels[cat.round] || `ROUND ${cat.round}`;
+          let markers = ''; for (let i = 1; i <= cat.questions.length; i++) markers += `<span class="w-3.5 h-3.5 rounded-sm ${i <= v.qIndex + 1 ? 'bg-[#facc15]' : 'border border-white/40'}"></span>`;
+          c.innerHTML = `
+            <div class="w-full h-full flex flex-col px-6 sm:px-10 pt-4 pb-8">
+              <header class="flex items-end justify-between border-b border-white/25 pb-2.5 shrink-0">
+                <div><div class="text-[10px] uppercase tracking-[0.2em] font-bold text-white/60">${this.escapeHtml(rLabel)}</div><div class="font-montserrat font-black text-xl sm:text-2xl uppercase tracking-wide text-white">${this.escapeHtml(cat.name)}</div></div>
+                <div class="flex items-center gap-5"><div class="hidden sm:flex items-center gap-1.5">${markers}</div><div class="font-montserrat font-black text-2xl sm:text-3xl text-[#facc15]">${this.formatPtLabel(q.points)}</div><div class="flex items-center gap-1.5 font-montserrat font-bold text-xl sm:text-2xl text-white border-b-2 border-white pb-0.5 min-w-[64px] justify-end"><span class="text-sm opacity-75">⏱</span><span id="display-timer">${v.timerLeft}s</span></div></div>
+              </header>
+              <div class="flex-1 flex gap-6 pt-6 overflow-hidden">
+                ${v.scoreboardVisible ? `<aside class="w-72 shrink-0 stage-surface rounded-2xl p-4 flex flex-col gap-2 overflow-y-auto"><div class="font-montserrat font-black text-xs uppercase tracking-widest text-[#facc15] mb-1">${isVarying ? 'Scoreboard' : 'Team Status'}</div>${Store.state.teams.map(t => { const st = (Store.state.statusMap[t.id] || {})[q.id]; const rowCls = st === 'correct' ? 'bg-emerald-900/50 border-emerald-400' : st === 'incorrect' ? 'bg-rose-900/50 border-rose-400' : 'bg-black/30 border-white/10'; const indicator = st === 'correct' ? '<span class="text-emerald-300 font-black text-[11px]">● CORRECT</span>' : st === 'incorrect' ? '<span class="text-rose-300 font-black text-[11px]">● WRONG</span>' : '<span class="text-white/40 font-bold text-[10px]">—</span>'; return `<div onclick="App.cycleTeamScore('${t.id}')" class="flex items-center justify-between rounded-xl px-3 py-2.5 border-2 cursor-pointer hover:brightness-110 transition select-none ${rowCls}"><span class="font-bold text-xs truncate pr-2">${this.escapeHtml(t.name)}</span>${isVarying ? `<span class="font-montserrat font-black text-[#facc15] text-lg">${this.formatPts(t.score)}</span>` : indicator}</div>`; }).join('')}</aside>` : ''}
+                <div class="flex-1 flex flex-col items-stretch justify-center px-2 sm:px-4">
+                  <div class="question-box w-full ${v.answerRevealed ? 'question-revealed' : ''} text-center"><h2 class="font-question font-bold leading-[1.18] tracking-tight text-[var(--stage-text)] drop-shadow-lg w-full text-center" style="font-size: ${v.answerRevealed ? '32px' : 'var(--question-size-px)'};">${this.escapeHtml(q.text)}</h2></div>
+                  ${v.answerRevealed ? `<div class="answer-box mt-4 stage-surface border-2 border-[#facc15] rounded-2xl px-8 sm:px-10 py-6 w-full text-center shadow-2xl"><div class="text-[11px] uppercase tracking-[0.25em] text-[#facc15] font-black mb-1">Correct Answer</div><div class="font-montserrat font-black text-white break-words" style="font-size: var(--answer-size-px); line-height: 1.05;">${this.escapeHtml(q.answer)}</div>${q.explanation ? `<p class="text-slate-300 text-base mt-2">${this.escapeHtml(q.explanation)}</p>` : ''}</div>` : ''}
+                </div>
+              </div>
+            </div>
+          `;
+        } else if (v.screen === 'break') {
+          c.innerHTML = this.renderPosterPlaceholder('Break Time Poster', 'Break Time', 'Upload a custom Break Time poster in Workspace → Posters', p.break, 'Next: Announcement →', "App.handleAction('ADVANCE')");
+        } else if (v.screen === 'tally') {
+          c.innerHTML = this.renderPosterPlaceholder('Tally Time Poster', 'Tally Time', 'Upload a custom Tally Time poster in Workspace → Posters', p.tally, 'Next: Announcement →', "App.handleAction('ADVANCE')");
+        } else if (v.screen === 'announcement') {
+          c.innerHTML = this.renderPosterPlaceholder('Announcement Poster', 'Special Announcement', 'Upload an Announcement poster in Workspace → Posters', p.announcement, 'Next: Title Deck →', "App.handleAction('ADVANCE')");
+        } else if (v.screen === 'titleInterlude') {
+          c.innerHTML = this.renderPosterPlaceholder('Title Deck Poster', this.escapeHtml(Store.state.eventTitle), 'Scores are being updated...', p.opening, 'Continue to Scoreboard →', "App.handleAction('ADVANCE')");
+        } else if (v.screen === 'feudBoard') {
+          const rNum = v.feudRound || 1, rTitle = Store.state.roundLabels[rNum] || `ROUND ${rNum}`;
+          const list = Store.state.teams.map(t => ({ ...t, total: Store.getCumulativeTotal(t.id, rNum) })).sort((a, b) => b.total - a.total);
+          const rowH = Math.round(68 * (Math.max(85, Math.min(130, Number(s.feudBoardScale) || 100)) / 100));
+          c.innerHTML = `
+            <div class="w-full h-full flex flex-col justify-between px-6 sm:px-10 py-5 overflow-hidden">
+              <div class="text-center shrink-0 mb-2"><div class="font-montserrat text-xs sm:text-sm font-black text-[#facc15] tracking-[0.25em] uppercase mb-1">STANDINGS UPDATE • SPACE TO REVEAL</div><h1 class="font-montserrat text-4xl sm:text-6xl font-black text-white uppercase white-drop-shadow">After ${this.escapeHtml(rTitle)}</h1></div>
+              <div class="flex-1 w-full max-w-5xl mx-auto flex flex-col justify-center gap-3 overflow-y-auto py-2 pr-1">
+                ${list.map((t, i) => {
+                  const rk = i === 0 ? 'rank-1' : i === 1 ? 'rank-2' : i === 2 ? 'rank-3' : '';
+                  const badgeBg = i === 0 ? 'bg-[#ffd700] text-[#06070d]' : i === 1 ? 'bg-slate-200 text-[#06070d]' : i === 2 ? 'bg-[#cd7f32] text-white' : 'bg-[#ff1a5e] text-white';
+                  return `<div class="flex items-center gap-3 sm:gap-4" style="height:${rowH}px">
+                    <div class="w-16 sm:w-20 h-full rounded-2xl ${badgeBg} border-2 border-white/70 font-montserrat font-black text-3xl sm:text-4xl flex items-center justify-center shrink-0 shadow-lg">${i + 1}</div>
+                    <div class="flip-scene flex-1 h-full" onclick="App.flipFeudById('${t.id}', ${i + 1})">
+                      <div id="feud-card-${t.id}" class="flip-card-3d ${v.feudRevealed[t.id] ? 'is-flipped' : ''}">
+                        <div class="flip-face flip-front justify-between px-7"><span class="font-montserrat font-black text-xl sm:text-2xl text-slate-300 tracking-[0.25em] uppercase">••••••••••••</span><span class="font-montserrat font-black text-slate-400 text-2xl sm:text-3xl">---</span></div>
+                        <div class="flip-face flip-back feud-row-back ${rk} justify-between px-7"><span class="font-montserrat font-black text-2xl sm:text-4xl text-white uppercase white-drop-shadow truncate pr-4">${this.escapeHtml(t.name)}</span><span class="font-montserrat font-black text-3xl sm:text-5xl text-[#ffd700] gold-drop-shadow whitespace-nowrap shrink-0">${this.formatPts(t.total)}</span></div>
+                      </div>
+                    </div>
+                  </div>`;
+                }).join('')}
+              </div>
+              <div class="flex justify-end gap-3 pr-16 shrink-0 pt-2">
+                <button onclick="App.flipAllFeud()" class="px-6 py-3 rounded-xl bg-white/15 hover:bg-white/25 text-white font-montserrat font-black text-xs sm:text-sm uppercase cursor-pointer">Flip All</button>
+                <button onclick="App.handleAction('ADVANCE')" class="px-8 py-3 rounded-xl bg-[#ffd700] hover:bg-[#ffe033] text-[#06070d] font-montserrat font-black text-xs sm:text-sm uppercase shadow-xl cursor-pointer">Next →</button>
+              </div>
+            </div>
+          `;
+        } else if (v.screen === 'final') {
+          const sortedDesc = [...Store.state.teams].sort((a, b) => b.score - a.score);
+          if (!sortedDesc.length) {
+            c.innerHTML = `<div class="w-full h-full flex items-center justify-center text-2xl font-bold">No teams available.</div>`;
+            return;
+          }
+          const idx = Math.max(0, Math.min((v.finalRevealCount || 1) - 1, sortedDesc.length - 1));
+          const team = sortedDesc[sortedDesc.length - 1 - idx];
+          const rank = sortedDesc.indexOf(team) + 1;
+          const glow = rank === 1 ? 'glow-gold' : rank === 2 ? 'glow-silver' : rank === 3 ? 'glow-bronze' : 'glow-arcade';
+          const heading = rank === 1 ? '🏆 Champions 🏆' : rank === 2 ? '2nd Place' : rank === 3 ? '3rd Place' : `Rank ${rank}`;
+          const initialName = sortedDesc[Math.floor(Math.random() * sortedDesc.length)]?.name || team.name;
+          c.innerHTML = `
+            <div class="w-full h-full flex flex-col items-center justify-center p-6 sm:p-10 text-center">
+              <div class="stage-surface ${glow} rounded-3xl p-10 sm:p-16 max-w-5xl w-full podium-animate">
+                <div class="font-montserrat font-black text-3xl sm:text-5xl uppercase tracking-[0.2em] text-[#ffd700] mb-5">${heading}</div>
+                <div id="podium-team-name" class="font-montserrat font-black text-white uppercase white-drop-shadow my-6 leading-tight break-words" style="font-size: clamp(2.4rem, 5.8vw, 5.2rem); min-height: 1.3em;">${this.escapeHtml(initialName)}</div>
+                <div class="inline-block px-12 py-5 rounded-2xl bg-[#ffd700] text-[#06070d] font-montserrat font-black text-4xl sm:text-6xl shadow-2xl border-4 border-[#06070d]">${this.buildOdometer(this.formatPts(team.score))}</div>
+              </div>
+              <button onclick="App.handleAction('ADVANCE')" class="fixed bottom-14 right-8 z-30 px-9 py-4 rounded-2xl bg-[#ffd700] hover:bg-[#ffe033] text-[#06070d] font-montserrat font-black text-base sm:text-lg uppercase shadow-2xl border-4 border-[#06070d] cursor-pointer">${v.finalRevealCount < sortedDesc.length ? 'Next Rank →' : 'View Complete Results →'}</button>
+            </div>
+          `;
+          setTimeout(() => this.triggerOdometer(), 30);
+        } else if (v.screen === 'completeResults') {
+          const ranked = [...Store.state.teams].sort((a, b) => b.score - a.score), dense = ranked.length > 7;
+          const padCls = dense ? 'py-2 px-4' : 'py-3.5 px-5', nameCls = dense ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-4xl', numCls = dense ? 'text-lg sm:text-xl' : 'text-xl sm:text-2xl';
+          c.innerHTML = `
+            <div class="w-full h-screen overflow-hidden flex flex-col justify-between p-5 sm:p-8">
+              <div class="text-center shrink-0 mb-3"><div class="font-montserrat text-xs sm:text-sm uppercase tracking-[0.28em] text-[#ffd700] font-black mb-0.5">Official Standings &amp; Round Tally</div><h1 class="font-montserrat font-black text-3xl sm:text-5xl text-white uppercase white-drop-shadow">Summary of Scores</h1></div>
+              <div class="flex-1 min-h-0 stage-surface glow-pink rounded-3xl overflow-hidden shadow-2xl flex flex-col">
+                <table class="w-full h-full text-left border-collapse table-fixed">
+                  <thead class="bg-[#181d38] text-[#ffd700] uppercase font-montserrat text-xs sm:text-base border-b-2 border-[#facc15]/60">
+                    <tr><th class="py-3 px-4 w-28">Rank</th><th class="py-3 px-4">Team Name</th><th class="py-3 px-4 text-right text-emerald-300 w-36">${this.escapeHtml(Store.state.roundLabels[1])}</th><th class="py-3 px-4 text-right text-sky-300 w-36">${this.escapeHtml(Store.state.roundLabels[2])}</th><th class="py-3 px-4 text-right text-rose-300 w-36">${this.escapeHtml(Store.state.roundLabels[3])}</th><th class="py-3 px-4 text-right text-white w-40">Final Total</th></tr>
+                  </thead>
+                  <tbody>${ranked.map((t, i) => `<tr class="border-t border-white/15 text-white"><td class="${padCls} font-montserrat font-black ${numCls} truncate">${i===0?'🏆 1st':i===1?'🥈 2nd':i===2?'🥉 3rd':`#${i+1}`}</td><td class="${padCls} font-montserrat font-black ${nameCls} uppercase truncate">${this.escapeHtml(t.name)}</td><td class="${padCls} text-right font-montserrat font-bold text-emerald-300 ${numCls} truncate">${this.formatPts(Store.getRoundTotal(t.id,1))}</td><td class="${padCls} text-right font-montserrat font-bold text-sky-300 ${numCls} truncate">${this.formatPts(Store.getRoundTotal(t.id,2))}</td><td class="${padCls} text-right font-montserrat font-bold text-rose-300 ${numCls} truncate">${this.formatPts(Store.getRoundTotal(t.id,3))}</td><td class="${padCls} text-right font-montserrat font-black text-[#ffd700] ${dense?'text-2xl':'text-3xl'} truncate">${this.formatPts(t.score)}</td></tr>`).join('')}</tbody>
+                </table>
+              </div>
+              <div class="flex justify-end gap-3 pt-3 pr-16 shrink-0"><button onclick="App.handleAction('SHOW_MATRIX')" class="px-9 py-3 rounded-xl bg-[#ffd700] text-[#06070d] font-montserrat font-black text-sm uppercase shadow-xl cursor-pointer">Next: View Full Scoring Matrix →</button></div>
+            </div>
+          `;
+        } else if (v.screen === 'matrix') {
+          const rankedTeams = [...Store.state.teams].sort((a, b) => b.score - a.score);
+          const roundNums = [...new Set(Store.state.categories.map(cat => Number(cat.round) || 1))].sort((a, b) => a - b);
+          const roundsData = roundNums.map(rNum => { const cats = Store.state.categories.filter(cat => (Number(cat.round) || 1) === rNum); return { rNum, cats, totalQs: cats.reduce((sum, cat) => sum + cat.questions.length, 0) }; });
+          const flatCols = [];
+          roundsData.forEach(rd => rd.cats.forEach((cat, ci) => { const catIdx = Store.state.categories.indexOf(cat); cat.questions.forEach((q, qi) => flatCols.push({ q, qNum: qi + 1, catIdx, qIdx: qi, isLastInRound: ci === rd.cats.length - 1 && qi === cat.questions.length - 1 })); }));
+          const hideTotals = !!v.matrixHideTotals;
+          c.innerHTML = `
+            <div class="w-full h-full flex flex-col p-6 sm:p-8">
+              <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div><div class="text-[10px] uppercase tracking-[0.22em] text-[#facc15] font-black mb-1">Per-Question Breakdown (Click Q# to Edit)</div><h1 class="font-montserrat font-black text-3xl sm:text-5xl text-white uppercase">Full Scoring Matrix</h1></div>
+                <div class="flex flex-wrap gap-2 pr-16">
+                  <button onclick="Store.state.view.matrixHideTotals=!Store.state.view.matrixHideTotals;Store.save();App.render();" class="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs uppercase cursor-pointer">${hideTotals ? '👁 Show Totals' : '🙈 Hide Totals'}</button>
+                  <button onclick="App.handleAction('SHOW_COMPLETE')" class="px-4 py-2 rounded-xl bg-white/15 text-white font-bold text-xs uppercase cursor-pointer">← Results</button>
+                  <button onclick="App.handleAction('ADVANCE')" class="px-5 py-2 rounded-xl bg-[#facc15] text-[#000a36] font-black text-xs uppercase cursor-pointer">Final Title Slide →</button>
+                </div>
+              </div>
+              <div class="matrix-wrap flex-1">
+                <table class="matrix-table">
+                  <thead>
+                    <tr><th rowspan="3" class="sticky-rank px-3 py-3 font-montserrat font-black text-sm uppercase">Rank</th><th rowspan="3" class="sticky-team px-4 py-3 font-montserrat font-black text-sm uppercase">Team Name</th>${roundsData.map(rd => `<th colspan="${rd.totalQs}" class="matrix-round-hdr round-sep px-3 py-2 text-xs sm:text-sm">${this.escapeHtml(Store.state.roundLabels[rd.rNum] || `ROUND ${rd.rNum}`)}</th>`).join('')}${hideTotals ? '' : '<th rowspan="3" class="sticky-total px-4 py-3 font-montserrat font-black text-sm uppercase">Total</th>'}</tr>
+                    <tr>${roundsData.map(rd => rd.cats.map((cat, ci) => `<th colspan="${cat.questions.length}" class="matrix-cat-hdr ${ci === rd.cats.length - 1 ? 'round-sep' : ''} px-3 py-1.5 text-xs whitespace-nowrap">${this.escapeHtml(cat.name)}</th>`).join('')).join('')}</tr>
+                    <tr>${flatCols.map(col => `<th onclick="App.openMatrixQuestionModal(${col.catIdx},${col.qIdx})" class="matrix-q-hdr ${col.isLastInRound ? 'round-sep' : ''} px-2 py-1.5 text-xs">Q${col.qNum}</th>`).join('')}</tr>
+                  </thead>
+                  <tbody>${rankedTeams.map((t, idx) => `<tr class="hover:bg-white/5"><td class="sticky-rank px-3 py-3 font-montserrat font-black text-base text-[#facc15] whitespace-nowrap">${idx===0?'🏆 1st':idx===1?'🥈 2nd':idx===2?'🥉 3rd':`#${idx+1}`}</td><td class="sticky-team px-4 py-3 font-montserrat font-bold text-base sm:text-lg text-white whitespace-nowrap uppercase">${this.escapeHtml(t.name)}</td>${flatCols.map(col => { const rawVal = (Store.state.scoresMap[t.id] || {})[col.q.id], st = (Store.state.statusMap[t.id] || {})[col.q.id]; const cls = st === 'correct' ? 'text-emerald-300 font-black' : st === 'incorrect' ? 'text-rose-300 font-bold' : 'text-slate-100'; return `<td class="matrix-cell ${col.isLastInRound ? 'round-sep' : ''} px-1.5 py-2.5 font-mono ${cls}">${rawVal !== undefined && rawVal !== null && rawVal !== '' ? String(Number(rawVal) || 0) : '—'}</td>`; }).join('')}${hideTotals ? '' : `<td class="sticky-total px-3 py-2.5 font-montserrat font-black text-[#facc15] whitespace-nowrap text-xl">${Number(t.score) || 0}</td>`}</tr>`).join('')}</tbody>
+                </table>
+              </div>
+            </div>
+          `;
+        } else if (v.screen === 'finalTitle') {
+          c.innerHTML = this.renderPosterPlaceholder('Thank You For Playing', this.escapeHtml(Store.state.eventTitle), 'Official Results Finalized', p.opening, 'View Full Scoring Matrix →', "App.handleAction('SHOW_MATRIX')");
+        }
+      },
+
+      flipAttendanceById(teamId) { Store.state.view.attendanceRevealed[teamId] = true; this.animateFlipElement(document.getElementById(`att-card-${teamId}`)); AudioEngine.playDing(); Store.save(); this.broadcastState(); },
+      flipFeudById(teamId, rank = 4) { Store.state.view.feudRevealed[teamId] = true; this.animateFlipElement(document.getElementById(`feud-card-${teamId}`)); AudioEngine.playRevealSound(rank); Store.save(); this.broadcastState(); },
+      flipAllFeud() { Store.state.teams.forEach(t => { Store.state.view.feudRevealed[t.id] = true; this.animateFlipElement(document.getElementById(`feud-card-${t.id}`)); }); AudioEngine.playRevealSound(1); Store.save(); this.broadcastState(); },
+
+      buildOdometer(formatted) {
+        return `<span class="odometer-wrap">${String(formatted).split('').map((ch, idx) => {
+          if (/\d/.test(ch)) {
+            const d = parseInt(ch, 10), steps = (Store.state.settings.rollSpeed === 'dramatic' ? 20 : 10) + d;
+            let cells = ''; for (let s = 0; s <= steps; s++) cells += `<span class="odometer-reel-cell">${s % 10}</span>`;
+            return `<span class="odometer-reel-col"><span class="odometer-reel-strip" data-steps="${steps}" data-delay="${idx * 65}">${cells}</span></span>`;
+          }
+          return `<span>${ch === ' ' ? '&nbsp;' : ch}</span>`;
+        }).join('')}</span>`;
+      },
+      triggerOdometer() {
+        document.querySelectorAll('.odometer-reel-strip[data-steps]').forEach(el => {
+          el.style.transitionDelay = `${el.dataset.delay}ms`;
+          el.style.transform = `translateY(-${Number(el.dataset.steps) * 1.08}em)`;
+        });
+      },
+      /* Roulette animation runs for all ranks EXCEPT Champion (1st place), which reveals instantly */
+      triggerFinalRevealEffects() {
+        clearTimeout(this.rollTimer);
+        clearTimeout(this.rollFallbackTimer);
+        const runId = ++this.rollRunId;
+        const sortedDesc = [...Store.state.teams].sort((a, b) => b.score - a.score);
+        if (!sortedDesc.length) return;
+        const idx = Math.max(0, Math.min((Store.state.view.finalRevealCount || 1) - 1, sortedDesc.length - 1));
+        const team = sortedDesc[sortedDesc.length - 1 - idx];
+        const rank = sortedDesc.indexOf(team) + 1;
+
+        if (rank <= 3) Effects.launchPersistentConfetti(rank); else Effects.stopConfetti();
+        AudioEngine.playRevealSound(rank);
+
+        const pool = Store.state.teams.map(t => t.name).filter(Boolean);
+        let settled = false;
+        const settle = () => {
+          if (settled || runId !== this.rollRunId) return;
+          settled = true;
+          clearTimeout(this.rollTimer);
+          clearTimeout(this.rollFallbackTimer);
+          const nameEl = document.getElementById('podium-team-name');
+          if (nameEl) {
+            nameEl.textContent = team.name;
+            nameEl.classList.remove('animate-pop');
+            void nameEl.offsetWidth;
+            nameEl.classList.add('animate-pop');
+          }
+          AudioEngine.playNameStopSound(rank);
+          this.rollTimer = null;
+          this.rollFallbackTimer = null;
+        };
+
+        // Instant reveal for Champion (1st place), or when reduced motion / instant toggle / single team is active
+        if (rank === 1 || pool.length <= 1 || Store.state.settings.reducedMotion || Store.state.settings.instantFinalReveal) {
+          settle();
+          return;
+        }
+
+        const duration = 4600;
+        const start = performance.now();
+        let pi = Math.floor(Math.random() * pool.length);
+
+        const roll = () => {
+          if (settled || runId !== this.rollRunId) return;
+          const elap = performance.now() - start;
+          if (elap >= duration) { settle(); return; }
+          const nameEl = document.getElementById('podium-team-name');
+          if (nameEl) {
+            nameEl.textContent = pool[pi % pool.length];
+            AudioEngine.playRouletteTickSound(elap / duration);
+          }
+          pi++;
+          this.rollTimer = setTimeout(roll, 55 + Math.pow(elap / duration, 2.2) * 260);
+        };
+        requestAnimationFrame(() => {
+          if (runId !== this.rollRunId || settled) return;
+          roll();
+        });
+        this.rollFallbackTimer = setTimeout(settle, duration + 400);
+      },
+
+      renderRemote() {
+        const v = Store.state.view, cat = this.getCurrentCat(), q = this.getCurrentQ();
+        document.getElementById('remote-screen-label').textContent = v.screen === 'question' ? `${cat?.name} • Q${v.qIndex + 1}` : v.screen.toUpperCase();
+        document.getElementById('remote-qval-badge').textContent = q ? this.formatPtLabel(q.points) : 'READY';
+        document.getElementById('remote-q-text').textContent = q ? q.text : 'Use Next / Advance or Round Controls';
+        document.getElementById('remote-timer-display').textContent = `${v.timerLeft}s`;
+        const aBox = document.getElementById('remote-a-box'), aBtn = document.getElementById('remote-ans-toggle-btn');
+        if (this.remoteHideAnswer) { aBox.textContent = '••••••••• (Answer Hidden)'; aBtn.textContent = 'Show Answer'; }
+        else { aBox.textContent = q ? q.answer : '—'; aBtn.textContent = 'Hide Answer'; }
+        document.getElementById('remote-teams-list').innerHTML = Store.state.teams.map(t => {
+          const st = q ? (Store.state.statusMap[t.id] || {})[q.id] : null;
+          return `<div class="flex items-center justify-between bg-slate-950/70 border border-white/10 rounded-xl p-2 gap-2"><div class="min-w-0"><div class="font-bold text-xs truncate">${this.escapeHtml(t.name)}</div><div class="text-[10px] font-bold text-[#facc15]">${st === 'correct' ? '● CORRECT' : st === 'incorrect' ? '● WRONG' : this.formatPts(t.score)}</div></div><div class="flex items-center gap-1.5 shrink-0"><button onclick="App.sendRemote('MARK_TEAM', {teamId:'${t.id}', isCorrect:true})" class="remote-btn px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-black text-xs cursor-pointer">✓</button><button onclick="App.sendRemote('MARK_TEAM', {teamId:'${t.id}', isCorrect:false})" class="remote-btn px-3 py-1.5 rounded-lg bg-rose-600 text-white font-black text-xs cursor-pointer">✕</button></div></div>`;
+        }).join('');
+      },
+
+      openWorkspace(tab = 'theme') {
+        this.wsTab = tab; this.listeningShortcutKey = null;
+        document.getElementById('workspace-modal').classList.remove('hidden');
+        document.querySelectorAll('.ws-nav-btn').forEach(b => {
+          b.onclick = () => this.openWorkspace(b.dataset.ws);
+          const on = b.dataset.ws === tab;
+          b.className = `ws-nav-btn flex-1 min-w-[100px] py-3 px-2.5 text-[11px] font-black uppercase tracking-wider border-r border-slate-200 cursor-pointer ${on ? 'bg-[#0000cc] text-white' : 'bg-white text-[#000a44] hover:bg-slate-100'}`;
+        });
+        this.renderWorkspace();
+      },
+      closeWorkspace() { this.listeningShortcutKey = null; document.getElementById('workspace-modal').classList.add('hidden'); this.render(); },
+      uploadPoster(key, input) {
+        const f = input.files?.[0]; if (!f) return;
+        const r = new FileReader();
+        r.onload = (e) => { Store.state.posters[key] = e.target.result; Store.save(); this.renderWorkspace(); this.toast(`${key.toUpperCase()} poster updated`, 'emerald'); };
+        r.readAsDataURL(f);
+      },
+      addQuestionToCategory(globalCatIdx) {
+        const cat = Store.state.categories[globalCatIdx]; if (!cat) return;
+        cat.questions.push({ id: 'q-' + Date.now(), pointMode: 'Fixed', points: 1, timer: 15, text: 'New question...', answer: 'Answer', explanation: '', mediaType: 'none', mediaUrl: '' });
+        this.editQIdx = cat.questions.length - 1; Store.save(); this.renderWorkspace();
+      },
+      onDragStartQ(idx) { this.dragSrcQIdx = idx; },
+      onDropQ(globalCatIdx, targetIdx) {
+        const cat = Store.state.categories[globalCatIdx]; if (!cat || this.dragSrcQIdx === null || this.dragSrcQIdx === targetIdx) return;
+        const [moved] = cat.questions.splice(this.dragSrcQIdx, 1); cat.questions.splice(targetIdx, 0, moved);
+        this.editQIdx = targetIdx; this.dragSrcQIdx = null; Store.save(); this.renderWorkspace();
+      },
+      renderWorkspace() {
+        const body = document.getElementById('ws-body'), s = Store.state.settings;
+        if (this.wsTab === 'theme') {
+          body.innerHTML = `<div class="p-6 max-w-4xl mx-auto space-y-5">
+            <div class="bg-white border border-slate-300 rounded-xl p-5 space-y-4">
+              <div class="flex items-center justify-between">
+                <h3 class="font-display font-black text-lg text-[#000a44]">Theme, Fonts &amp; Sizes</h3>
+                <button onclick="Store.state.settings.theme=document.getElementById('ws-theme-select').value;Store.state.settings.fontQuestion=document.getElementById('ws-font-select').value;Store.state.settings.questionSizePx=Number(document.getElementById('ws-q-sz').value)||64;Store.state.settings.answerSizePx=Number(document.getElementById('ws-a-sz').value)||140;Store.state.settings.categorySizePx=Number(document.getElementById('ws-c-sz').value)||124;Store.state.settings.snowEnabled=document.getElementById('ws-snow-toggle').checked;Store.state.settings.confettiEnabled=document.getElementById('ws-confetti-toggle').checked;Store.state.settings.reducedMotion=document.getElementById('ws-reduced-toggle').checked;Store.state.settings.instantFinalReveal=document.getElementById('ws-instant-toggle').checked;Store.state.eventTitle=document.getElementById('ws-event-title').value;Store.save();App.applyTheme();App.render();App.toast('Saved Theme & Fonts!','emerald');" class="px-4 py-2 rounded-lg bg-[#0000cc] text-white font-black text-xs uppercase cursor-pointer">Save Theme</button>
+              </div>
+              <label class="block text-xs font-bold uppercase text-slate-600">Event Title<input id="ws-event-title" value="${this.escapeHtml(Store.state.eventTitle)}" class="mt-1 w-full border border-slate-400 rounded-lg px-3 py-2 text-sm font-bold" /></label>
+              <div class="grid sm:grid-cols-2 gap-4">
+                <label class="text-xs font-bold uppercase text-slate-600">Theme Preset<select id="ws-theme-select" class="mt-1 w-full border border-slate-400 rounded-lg px-3 py-2 text-sm bg-white"><option value="royal" ${s.theme==='royal'?'selected':''}>Royal Blue</option><option value="christmas" ${s.theme==='christmas'?'selected':''}>Christmas</option><option value="studio" ${s.theme==='studio'?'selected':''}>Studio</option><option value="emerald" ${s.theme==='emerald'?'selected':''}>Emerald</option></select></label>
+                <label class="text-xs font-bold uppercase text-slate-600">Question Font<select id="ws-font-select" class="mt-1 w-full border border-slate-400 rounded-lg px-3 py-2 text-sm bg-white"><option value="Montserrat" ${s.fontQuestion==='Montserrat'?'selected':''}>Montserrat</option><option value="Bebas Neue" ${s.fontQuestion==='Bebas Neue'?'selected':''}>Bebas Neue</option><option value="Inter" ${s.fontQuestion==='Inter'?'selected':''}>Inter</option></select></label>
+              </div>
+              <div class="grid sm:grid-cols-3 gap-4">
+                <label class="block text-xs font-bold uppercase text-slate-600">Question: <span id="ws-q-lbl">${s.questionSizePx}px</span><input id="ws-q-sz" type="range" min="28" max="120" value="${s.questionSizePx}" oninput="document.getElementById('ws-q-lbl').textContent=this.value+'px'" class="mt-1 w-full accent-[#0000cc]" /></label>
+                <label class="block text-xs font-bold uppercase text-slate-600">Answer: <span id="ws-a-lbl">${s.answerSizePx}px</span><input id="ws-a-sz" type="range" min="48" max="220" value="${s.answerSizePx}" oninput="document.getElementById('ws-a-lbl').textContent=this.value+'px'" class="mt-1 w-full accent-[#0000cc]" /></label>
+                <label class="block text-xs font-bold uppercase text-slate-600">Category: <span id="ws-c-lbl">${s.categorySizePx}px</span><input id="ws-c-sz" type="range" min="48" max="160" value="${s.categorySizePx}" oninput="document.getElementById('ws-c-lbl').textContent=this.value+'px'" class="mt-1 w-full accent-[#0000cc]" /></label>
+              </div>
+              <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-200">
+                <label class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-bold text-slate-700 cursor-pointer"><span>Snow (Christmas)</span><input id="ws-snow-toggle" type="checkbox" ${s.snowEnabled?'checked':''} class="w-4 h-4 accent-[#0000cc]" /></label>
+                <label class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-bold text-slate-700 cursor-pointer"><span>Confetti FX</span><input id="ws-confetti-toggle" type="checkbox" ${s.confettiEnabled?'checked':''} class="w-4 h-4 accent-[#0000cc]" /></label>
+                <label class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-bold text-slate-700 cursor-pointer"><span>Reduced Motion</span><input id="ws-reduced-toggle" type="checkbox" ${s.reducedMotion?'checked':''} class="w-4 h-4 accent-[#0000cc]" /></label>
+                <label class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-bold text-slate-700 cursor-pointer"><span>Instant Final Reveal</span><input id="ws-instant-toggle" type="checkbox" ${s.instantFinalReveal?'checked':''} class="w-4 h-4 accent-[#0000cc]" /></label>
+              </div>
+            </div>
+          </div>`;
+        } else if (this.wsTab === 'board') {
+          const roundCats = Store.state.categories.filter(c => Number(c.round) === Number(this.editRound));
+          const cat = roundCats[this.editCatIdx] || roundCats[0] || Store.state.categories[0];
+          const globalCatIdx = Store.state.categories.indexOf(cat);
+          const q = cat.questions[this.editQIdx] || cat.questions[0];
+          const skipCat = !!Store.state.roundSkipCatTitle[this.editRound];
+          body.innerHTML = `
+            <div class="flex border-b border-slate-300 bg-white">
+              ${[1, 2, 3].map(r => `<button onclick="App.editRound=${r};App.editCatIdx=0;App.editQIdx=0;App.renderWorkspace();" class="flex-1 py-3 text-xs font-black uppercase tracking-wider border-r border-slate-200 cursor-pointer ${this.editRound===r?'bg-[#0000cc] text-white':'text-[#000a44] hover:bg-slate-100'}">${this.escapeHtml(Store.state.roundLabels[r])}</button>`).join('')}
+            </div>
+            <div class="bg-amber-50 border-b border-amber-300 px-5 py-2.5 flex items-center justify-between">
+              <label class="flex items-center gap-2.5 text-xs font-black text-amber-900 cursor-pointer">
+                <input type="checkbox" ${skipCat?'checked':''} onchange="Store.state.roundSkipCatTitle[${this.editRound}]=this.checked;Store.save();App.toast('Updated Round ${this.editRound} Potpourri Mode','amber');" class="w-4 h-4 accent-[#0000cc]" />
+                Skip Category Titles for Round ${this.editRound} (Potpourri Mode)
+              </label>
+            </div>
+            <div class="grid md:grid-cols-12 flex-1 min-h-[380px]">
+              <div class="md:col-span-4 bg-[#dfe5f2] border-r border-slate-300 p-5 space-y-4">
+                <select onchange="App.editCatIdx=Number(this.value);App.editQIdx=0;App.renderWorkspace();" class="w-full bg-white border border-slate-400 rounded-md px-3 py-2 text-sm font-bold">
+                  ${roundCats.map((c, i) => `<option value="${i}" ${i===this.editCatIdx?'selected':''}>${this.escapeHtml(c.name)}</option>`).join('')}
+                </select>
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-black uppercase text-slate-600">Questions</span>
+                  <button onclick="App.addQuestionToCategory(${globalCatIdx})" class="px-2.5 py-1 rounded bg-emerald-600 text-white text-[10px] font-black uppercase cursor-pointer">+ Add</button>
+                </div>
+                <div class="flex flex-col gap-2">
+                  ${cat.questions.map((qq, i) => `
+                    <div draggable="true" ondragstart="App.onDragStartQ(${i})" ondragover="event.preventDefault()" ondrop="App.onDropQ(${globalCatIdx},${i})"
+                      onclick="App.editQIdx=${i};App.renderWorkspace();"
+                      class="p-2.5 rounded-md border flex items-center justify-between cursor-grab ${i===this.editQIdx?'bg-[#0000cc] text-white border-[#0000cc]':'bg-white text-[#000a44] border-slate-400'}">
+                      <span class="font-bold text-xs truncate"><b>Q${i + 1}</b> ${this.escapeHtml(qq.text.slice(0, 26))}</span>
+                      <span class="text-[10px] font-black">${this.formatPtLabel(qq.points)}</span>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+              <div class="md:col-span-8 bg-white p-6 space-y-4">
+                <div class="flex justify-between items-center"><h3 class="font-display font-black text-lg text-[#000a44]">Edit Q${this.editQIdx + 1}</h3><button onclick="
+                  Store.state.categories[${globalCatIdx}].name=document.getElementById('ws-cat-name').value.toUpperCase();
+                  const qObj=Store.state.categories[${globalCatIdx}].questions[${this.editQIdx}];
+                  qObj.points=Number(document.getElementById('ws-q-pts').value)||1;
+                  qObj.pointMode=document.getElementById('ws-q-mode').value;
+                  qObj.timer=Number(document.getElementById('ws-q-timer').value)||15;
+                  qObj.text=document.getElementById('ws-q-text').value;
+                  qObj.answer=document.getElementById('ws-q-ans').value;
+                  Store.save();App.render();App.toast('Saved Question!','emerald');
+                " class="px-4 py-2 rounded-lg bg-emerald-600 text-white font-black text-xs uppercase cursor-pointer">Save Question</button></div>
+                <input id="ws-cat-name" value="${this.escapeHtml(cat.name)}" class="w-full border border-slate-400 rounded-md px-3 py-2 font-bold text-sm" />
+                <div class="grid grid-cols-3 gap-3">
+                  <input id="ws-q-pts" type="number" min="1" value="${q.points}" class="border border-slate-400 rounded-md px-3 py-2 font-bold text-sm" />
+                  <select id="ws-q-mode" class="border border-slate-400 rounded-md px-3 py-2 font-bold text-sm bg-white"><option value="Fixed" ${q.pointMode==='Fixed'?'selected':''}>Standard</option><option value="Varying" ${q.pointMode==='Varying'?'selected':''}>Varying</option></select>
+                  <input id="ws-q-timer" type="number" value="${q.timer}" class="border border-slate-400 rounded-md px-3 py-2 font-bold text-sm" />
+                </div>
+                <textarea id="ws-q-text" rows="3" class="w-full border border-slate-400 rounded-md p-3 font-mono text-sm">${this.escapeHtml(q.text)}</textarea>
+                <textarea id="ws-q-ans" rows="2" class="w-full border border-slate-400 rounded-md p-3 font-mono text-sm">${this.escapeHtml(q.answer)}</textarea>
+              </div>
+            </div>
+          `;
+        } else if (this.wsTab === 'posters') {
+          const p = Store.state.posters;
+          body.innerHTML = `<div class="p-6 max-w-4xl mx-auto"><div class="bg-white border border-slate-300 rounded-xl p-5 grid sm:grid-cols-2 lg:grid-cols-3 gap-4">${[['opening','Title Deck Poster'],['sponsors','Sponsor / Venue Poster'],['instructions','Instructions Poster'],['break','Break Time Poster'],['announcement','Announcement Poster'],['tally','Tally Time Poster']].map(([key, label]) => `<div class="border border-slate-200 rounded-lg p-3 space-y-2"><div class="font-bold text-xs uppercase text-[#000a44]">${label}</div>${p[key] ? `<img src="${p[key]}" class="w-full h-24 object-contain bg-slate-950 rounded border" />` : `<div class="w-full h-24 rounded border-2 border-dashed border-slate-300 flex items-center justify-center text-[11px] text-slate-400">Placeholder Active</div>`}<input type="file" accept="image/*" onchange="App.uploadPoster('${key}', this)" class="text-[11px] w-full" /></div>`).join('')}</div></div>`;
+        } else if (this.wsTab === 'import') {
+          body.innerHTML = `<div class="p-6 max-w-4xl mx-auto space-y-5">
+            <div class="bg-white border border-slate-300 rounded-xl p-5 space-y-3">
+              <h3 class="font-display font-black text-lg text-[#000a44]">Bulk Import Teams</h3>
+              <p class="text-xs text-slate-500">One team name per line. Saving replaces the current roster.</p>
+              <textarea id="bulk-teams-box" rows="5" class="w-full border border-slate-400 rounded-lg p-3 text-sm font-bold">${Store.state.teams.map(t => t.name).join('\n')}</textarea>
+              <button onclick="App.bulkSaveTeams()" class="px-5 py-2.5 rounded-lg bg-emerald-600 text-white font-bold text-xs uppercase cursor-pointer">Save Teams</button>
+            </div>
+            <div class="bg-white border border-slate-300 rounded-xl p-5 space-y-3">
+              <h3 class="font-display font-black text-lg text-[#000a44]">Live Score Overrides</h3>
+              <div class="grid sm:grid-cols-2 gap-2.5">
+                ${Store.state.teams.map(t => `
+                  <div class="flex items-center justify-between gap-2 border border-slate-200 rounded-lg px-3 py-2 bg-slate-50">
+                    <span class="font-bold text-xs text-[#000a44] truncate">${this.escapeHtml(t.name)}</span>
+                    <input type="number" value="${Number(t.score)||0}" onchange="const tm=Store.state.teams.find(x=>x.id==='${t.id}');if(tm){tm.score=Number(this.value)||0;Store.save();App.render();App.broadcastState();}" class="w-20 border border-slate-400 rounded px-2 py-1 text-xs font-black text-right" />
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>`;
+        } else if (this.wsTab === 'shortcuts') {
+          const sc = Store.state.shortcuts || DEFAULT_SHORTCUTS;
+          const rows = [
+            ['advance', 'Advance / Next Screen'],
+            ['reveal', 'Reveal Answer / Flip Tile'],
+            ['timerToggle', 'Timer Start / Pause (Question)'],
+            ['scoreboardToggle', 'Toggle Live Scoreboard'],
+            ['allCorrect', 'Mark All Teams Correct'],
+            ['allWrong', 'Mark All Teams Wrong'],
+            ['nextQuestion', 'Next Question Only'],
+            ['prevQuestion', 'Previous Question Only'],
+            ['varyingModal', 'Varying Points Modal'],
+            ['flipNext', 'Flip Next Tile (Attendance / Feud)']
+          ];
+          body.innerHTML = `<div class="p-6 max-w-3xl mx-auto space-y-4">
+            <div class="bg-white border border-slate-300 rounded-xl p-5 space-y-4">
+              <div class="flex items-center justify-between flex-wrap gap-2">
+                <div>
+                  <h3 class="font-display font-black text-lg text-[#000a44]">Keyboard Controls &amp; Shortcuts</h3>
+                  <p class="text-xs text-slate-500">Click any key button below, then press your desired key to rebind it.</p>
+                </div>
+                <button onclick="Store.state.shortcuts={...DEFAULT_SHORTCUTS};App.listeningShortcutKey=null;Store.save();App.renderWorkspace();App.toast('Shortcuts reset to defaults','amber');" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-[#000a44] font-black text-xs uppercase cursor-pointer">Reset to Defaults</button>
+              </div>
+              <div class="divide-y divide-slate-200 border border-slate-200 rounded-lg overflow-hidden">
+                ${rows.map(([key, label]) => {
+                  const isListening = this.listeningShortcutKey === key;
+                  const val = sc[key] || DEFAULT_SHORTCUTS[key];
+                  return `<div class="flex items-center justify-between px-4 py-2.5 bg-white hover:bg-slate-50">
+                    <span class="text-sm font-bold text-[#000a44]">${label}</span>
+                    <button onclick="App.listeningShortcutKey='${key}';App.renderWorkspace();" class="px-4 py-1.5 rounded-lg font-mono text-xs font-black uppercase border-2 cursor-pointer transition ${isListening ? 'bg-[#facc15] text-[#000a36] border-[#000a36] animate-pulse' : 'bg-[#000a44] text-white border-[#000a44] hover:bg-[#0000cc]'}">${isListening ? 'Press a key...' : this.escapeHtml(val)}</button>
+                  </div>`;
+                }).join('')}
+              </div>
+            </div>
+          </div>`;
+        } else if (this.wsTab === 'game') {
+          body.innerHTML = `<div class="p-6 max-w-3xl mx-auto space-y-4">
+            <div class="bg-white border border-slate-300 rounded-xl p-5 space-y-4">
+              <h3 class="font-display font-black text-lg text-[#000a44]">Quick-Jump Stage Controls</h3>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <button onclick="Store.state.view.screen='opening';Store.save();App.closeWorkspace();" class="bg-slate-800 text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">Opening</button>
+                <button onclick="Store.state.view.screen='attendance';Store.save();App.closeWorkspace();" class="bg-[#000a44] text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">Attendance</button>
+                <button onclick="Store.state.view.introRound=1;Store.state.view.screen='roundIntro';Store.save();App.closeWorkspace();" class="bg-indigo-700 text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">Round 1</button>
+                <button onclick="Store.state.view.introRound=2;Store.state.view.screen='roundIntro';Store.save();App.closeWorkspace();" class="bg-indigo-700 text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">Round 2</button>
+                <button onclick="Store.state.view.introRound=3;Store.state.view.screen='roundIntro';Store.save();App.closeWorkspace();" class="bg-indigo-700 text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">Round 3</button>
+                <button onclick="App.closeWorkspace();App.handleAction('JUMP_FEUD',{round:1});" class="bg-emerald-700 text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">R1 Flip Board</button>
+                <button onclick="App.closeWorkspace();App.handleAction('JUMP_FEUD',{round:2});" class="bg-sky-700 text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">R2 Flip Board</button>
+                <button onclick="App.closeWorkspace();App.handleAction('SHOW_FINAL');" class="bg-purple-700 text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">Final Podium</button>
+                <button onclick="App.closeWorkspace();App.handleAction('SHOW_COMPLETE');" class="bg-amber-600 text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">Complete Results</button>
+                <button onclick="App.closeWorkspace();App.handleAction('SHOW_MATRIX');" class="bg-[#0000cc] text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">Scoring Matrix</button>
+                <button onclick="App.toggleMute();App.renderWorkspace();" class="bg-slate-600 text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">${s.muted ? '🔇 Unmute Audio' : '🔊 Mute Audio'}</button>
+                <button onclick="if(Store.state.undoStack.length){const prev=JSON.parse(Store.state.undoStack.pop());Store.state.teams=prev.teams;Store.state.scoresMap=prev.scoresMap;Store.state.statusMap=prev.statusMap;Store.state.view=prev.view;Store.save();App.render();App.toast('Undid last action','emerald');}else{App.toast('Nothing to undo','amber');}" class="bg-rose-700 text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">↩ Undo Last</button>
+              </div>
+              <label class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-4 py-3 text-xs font-bold text-[#000a44] cursor-pointer">
+                <span>Instant Final Podium Reveal (Skip Roulette Spin)</span>
+                <input type="checkbox" ${s.instantFinalReveal?'checked':''} onchange="Store.state.settings.instantFinalReveal=this.checked;Store.save();App.toast(this.checked?'Instant reveal ON':'Roulette spin ON','sky');" class="w-4 h-4 accent-[#0000cc]" />
+              </label>
+            </div>
+          </div>`;
+        } else if (this.wsTab === 'pairing') {
+          const baseUrl = window.location.href.split('#')[0].split('?')[0];
+          const remoteUrl = `${baseUrl}#remote`;
+          const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=10&data=${encodeURIComponent(remoteUrl)}`;
+          body.innerHTML = `<div class="p-6 max-w-3xl mx-auto space-y-4">
+            <div class="bg-white border border-slate-300 rounded-xl p-5 space-y-4">
+              <div class="grid sm:grid-cols-2 gap-3">
+                <label class="block text-xs font-bold uppercase text-slate-700">Remote Name<input id="ws-remote-name" value="${this.escapeHtml(Store.state.remoteName || 'HOST-MAIN')}" class="mt-1 w-full border border-slate-400 rounded-lg px-3 py-2 text-sm font-black uppercase" /></label>
+                <label class="block text-xs font-bold uppercase text-slate-700">4-Digit PIN<input id="ws-remote-pin" value="${this.escapeHtml(Store.state.remotePin || '2026')}" maxlength="8" class="mt-1 w-full border border-slate-400 rounded-lg px-3 py-2 text-sm font-black tracking-widest" /></label>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button onclick="Store.state.remoteName=(document.getElementById('ws-remote-name').value||'HOST-MAIN').toUpperCase();Store.state.remotePin=document.getElementById('ws-remote-pin').value||'2026';Store.save();App.applyTheme();App.toast('Saved!','emerald');" class="px-4 py-2 rounded-lg bg-emerald-600 text-white font-black text-xs uppercase cursor-pointer">Save Name &amp; PIN</button>
+                <button onclick="App.exportJSON()" class="px-4 py-2 rounded-lg bg-[#0000cc] text-white font-bold text-xs uppercase cursor-pointer">↓ Export JSON Backup</button>
+                <button onclick="App.confirm('Reset Event?','This will restore all default teams, questions, and scores.',()=>{localStorage.removeItem('${STORAGE_KEY}');Store.state=createDefaultState();Store.save();App.applyTheme();App.renderWorkspace();App.render();App.toast('Event reset','amber');});" class="px-4 py-2 rounded-lg bg-rose-600 text-white font-bold text-xs uppercase cursor-pointer">Reset Event</button>
+              </div>
+            </div>
+            <div class="bg-white border border-slate-300 rounded-xl p-5 flex flex-col sm:flex-row items-center gap-5">
+              <div class="shrink-0 p-2 rounded-xl border-2 border-[#000a44] bg-white shadow">
+                <img src="${qrSrc}" alt="Phone Remote QR Code" class="w-44 h-44 object-contain" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" />
+                <div class="hidden w-44 h-44 items-center justify-center text-center text-xs font-bold text-slate-500 p-2">QR unavailable offline — use the link on the right</div>
+              </div>
+              <div class="flex-1 space-y-2.5 text-center sm:text-left">
+                <div class="text-[11px] font-black uppercase tracking-widest text-[#0000cc]">GitHub Pages Phone Remote QR</div>
+                <h3 class="font-display font-black text-xl text-[#000a44]">Scan to Open Host Remote</h3>
+                <p class="text-xs text-slate-600 leading-relaxed">Host this HTML file on <strong>GitHub Pages</strong>, open this tab, and scan the QR code with your phone to jump straight to the PIN-protected remote.</p>
+                <div class="flex flex-col sm:flex-row gap-2 pt-1">
+                  <input id="ws-remote-url" type="text" readonly value="${this.escapeHtml(remoteUrl)}" class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono bg-slate-50 text-slate-700" />
+                  <button onclick="const el=document.getElementById('ws-remote-url');el.select();document.execCommand('copy');App.toast('Remote URL copied!','emerald');" class="px-4 py-2 rounded-lg bg-[#000a44] hover:bg-[#0000cc] text-white font-black text-xs uppercase cursor-pointer">Copy Link</button>
+                </div>
+              </div>
+            </div>
+          </div>`;
+        }
+      },
+      bulkSaveTeams() {
+        const names = (document.getElementById('bulk-teams-box').value || '').split('\n').map(s => s.trim()).filter(Boolean);
+        if (!names.length) return;
+        Store.state.teams = names.map((n, i) => ({ id: 't-' + Date.now() + '-' + i, name: n.toUpperCase(), score: 0 }));
+        Store.recalcTotals(); Store.save(); this.render(); this.toast(`Saved ${names.length} teams`, 'emerald');
+      },
+      exportJSON() {
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(Store.state, null, 2)], { type: 'application/json' })); a.download = `elementary-trivia-backup-${Store.state.sessionToken}.json`; a.click();
+      }
+    };
+
+    window.addEventListener('DOMContentLoaded', () => App.init());
+  </script>
+</body>
+</html>
