@@ -921,20 +921,21 @@
             const prevScreen = Store.state.view.screen;
             const prevPosters = Store.state.posters;
             Store.state = msg.payload;
-            if (this.mode === 'remote' && prevPosters) {
+            if (prevPosters) {
               Store.state.posters = {
                 ...prevPosters,
                 ...(msg.payload.posters || {}),
-                opening: prevPosters.opening || '',
-                sponsors: prevPosters.sponsors || '',
-                instructions: prevPosters.instructions || '',
-                break: prevPosters.break || '',
-                announcement: prevPosters.announcement || '',
-                tally: prevPosters.tally || ''
+                opening: msg.payload.posters?.opening || prevPosters.opening || '',
+                sponsors: msg.payload.posters?.sponsors || prevPosters.sponsors || '',
+                instructions: msg.payload.posters?.instructions || prevPosters.instructions || '',
+                break: msg.payload.posters?.break || prevPosters.break || '',
+                announcement: msg.payload.posters?.announcement || prevPosters.announcement || '',
+                tally: msg.payload.posters?.tally || prevPosters.tally || ''
               };
             }
             this.hostSyncedScreen = Store.state.view?.screen || null;
             this.applyTheme();
+            if (this.mode === 'display') Store.save();
             const v = Store.state.view;
             if (this.mode === 'display' && prevScreen === v.screen && (v.screen === 'attendance' || v.screen === 'feudBoard' || v.screen === 'catIntro')) {
               if (v.screen === 'attendance') {
@@ -1177,7 +1178,7 @@
         if (status) Store.state.statusMap[teamId][qId] = status; else delete Store.state.statusMap[teamId][qId];
         Store.recalcTotals(); Store.save(); this.render(); this.broadcastState(); this.openMatrixQuestionModal(catIdx, qIdx);
       },
-      toggleMute() { Store.state.settings.muted = !Store.state.settings.muted; this.applyTheme(); Store.save(); },
+      toggleMute() { Store.state.settings.muted = !Store.state.settings.muted; this.applyTheme(); Store.save(); this.broadcastState(); },
       togglePasswordVisibility(inputId, btn) {
         const inp = document.getElementById(inputId);
         if (!inp) return;
@@ -1728,9 +1729,15 @@
             : `Rank ${rank}`;
           const initialName = group.teams[0]?.name || '';
           const poolNames = Store.state.teams.map(t => t.name).filter(Boolean);
-          const spinStartName = (isTie || rank === 1)
+          const pickRandomCombo = (count) => {
+            if (!poolNames.length) return initialName;
+            if (count <= 1) return poolNames[Math.floor(Math.random() * poolNames.length)] || initialName;
+            const shuffled = [...poolNames].sort(() => Math.random() - 0.5);
+            return shuffled.slice(0, Math.min(count, shuffled.length)).join(' & ');
+          };
+          const spinStartName = (rank === 1 && !isTie)
             ? group.teams.map(t => t.name).join(' & ')
-            : (poolNames[Math.floor(Math.random() * poolNames.length)] || initialName);
+            : pickRandomCombo(group.teams.length);
           c.innerHTML = `
             <div class="w-full h-full flex flex-col items-center justify-center p-6 sm:p-10 text-center">
               <div class="stage-surface ${glow} rounded-3xl p-10 sm:p-16 max-w-5xl w-full podium-animate">
@@ -1751,9 +1758,9 @@
               <div class="flex-1 min-h-0 stage-surface glow-pink rounded-3xl overflow-hidden shadow-2xl flex flex-col">
                 <table class="w-full h-full text-left border-collapse table-fixed">
                   <thead class="bg-[#181d38] text-[#ffd700] uppercase font-montserrat text-xs sm:text-base border-b-2 border-[#facc15]/60">
-                    <tr><th class="py-3 px-4 w-28">Rank</th><th class="py-3 px-4">Team Name</th><th class="py-3 px-4 text-right text-emerald-300 w-36">${this.escapeHtml(Store.state.roundLabels[1])}</th><th class="py-3 px-4 text-right text-sky-300 w-36">${this.escapeHtml(Store.state.roundLabels[2])}</th><th class="py-3 px-4 text-right text-rose-300 w-36">${this.escapeHtml(Store.state.roundLabels[3])}</th><th class="py-3 px-4 text-right text-white w-40">Final Total</th></tr>
+                    <tr><th class="py-3 px-4 w-28">Rank</th><th class="py-3 px-4">Team Name</th><th class="py-3 px-2 text-center text-emerald-300 w-32">${this.escapeHtml(Store.state.roundLabels[1])}</th><th class="py-3 px-2 text-center text-sky-300 w-32">${this.escapeHtml(Store.state.roundLabels[2])}</th><th class="py-3 px-2 text-center text-rose-300 w-32">${this.escapeHtml(Store.state.roundLabels[3])}</th><th class="py-3 px-4 w-8"></th><th class="py-3 px-4 text-right text-white w-40">Final Total</th></tr>
                   </thead>
-                  <tbody>${ranked.map((t, i) => `<tr class="border-t border-white/15 text-white"><td class="${padCls} font-montserrat font-black ${numCls} truncate">${i===0?'🏆 1st':i===1?'🥈 2nd':i===2?'🥉 3rd':`#${i+1}`}</td><td class="${padCls} font-montserrat font-black ${nameCls} uppercase truncate">${this.escapeHtml(t.name)}</td><td class="${padCls} text-right font-montserrat font-bold text-emerald-300 ${numCls} truncate">${this.formatPts(Store.getRoundTotal(t.id,1))}</td><td class="${padCls} text-right font-montserrat font-bold text-sky-300 ${numCls} truncate">${this.formatPts(Store.getRoundTotal(t.id,2))}</td><td class="${padCls} text-right font-montserrat font-bold text-rose-300 ${numCls} truncate">${this.formatPts(Store.getRoundTotal(t.id,3))}</td><td class="${padCls} text-right font-montserrat font-black text-[#ffd700] ${dense?'text-2xl':'text-3xl'} truncate">${this.formatPts(t.score)}</td></tr>`).join('')}</tbody>
+                  <tbody>${ranked.map((t, i) => `<tr class="border-t border-white/15 text-white"><td class="${padCls} font-montserrat font-black ${numCls} truncate">${i===0?'🏆 1st':i===1?'🥈 2nd':i===2?'🥉 3rd':`#${i+1}`}</td><td class="${padCls} font-montserrat font-black ${nameCls} uppercase truncate">${this.escapeHtml(t.name)}</td><td class="${padCls} px-2 text-center font-montserrat font-bold text-emerald-300 ${numCls} truncate">${this.formatPts(Store.getRoundTotal(t.id,1))}</td><td class="${padCls} px-2 text-center font-montserrat font-bold text-sky-300 ${numCls} truncate">${this.formatPts(Store.getRoundTotal(t.id,2))}</td><td class="${padCls} px-2 text-center font-montserrat font-bold text-rose-300 ${numCls} truncate">${this.formatPts(Store.getRoundTotal(t.id,3))}</td><td class="w-8"></td><td class="${padCls} text-right font-montserrat font-black text-[#ffd700] ${dense?'text-2xl':'text-3xl'} truncate">${this.formatPts(t.score)}</td></tr>`).join('')}</tbody>
                 </table>
               </div>
               <div class="flex justify-end gap-3 pt-3 pr-16 shrink-0"><button onclick="App.handleAction('SHOW_MATRIX')" class="px-9 py-3 rounded-xl bg-[#ffd700] text-[#06070d] font-montserrat font-black text-sm uppercase shadow-xl cursor-pointer">Next: View Full Scoring Matrix →</button></div>
@@ -1846,7 +1853,8 @@
           this.rollFallbackTimer = null;
         };
 
-        if (rank === 1 || group.teams.length > 1 || pool.length <= 1 || Store.state.settings.reducedMotion || Store.state.settings.instantFinalReveal) {
+        const isTie = group.teams.length > 1;
+        if ((rank === 1 && !isTie) || pool.length <= 1 || Store.state.settings.reducedMotion || Store.state.settings.instantFinalReveal) {
           settle();
           return;
         }
@@ -1861,7 +1869,16 @@
           if (elap >= duration) { settle(); return; }
           const nameEl = document.getElementById('podium-team-name');
           if (nameEl) {
-            nameEl.textContent = pool[pi % pool.length];
+            if (isTie) {
+              const count = Math.min(group.teams.length, pool.length);
+              const picks = [];
+              for (let k = 0; k < count; k++) {
+                picks.push(pool[(pi + k * 2) % pool.length]);
+              }
+              nameEl.textContent = picks.join(' & ');
+            } else {
+              nameEl.textContent = pool[pi % pool.length];
+            }
             AudioEngine.playRouletteTickSound(elap / duration);
           }
           pi++;
@@ -1939,13 +1956,13 @@
       addQuestionToCategory(globalCatIdx) {
         const cat = Store.state.categories[globalCatIdx]; if (!cat) return;
         cat.questions.push({ id: 'q-' + Date.now(), pointMode: 'Fixed', points: 1, timer: 15, text: 'New question...', answer: 'Answer', explanation: '', mediaType: 'none', mediaUrl: '' });
-        this.editQIdx = cat.questions.length - 1; Store.save(); this.renderWorkspace();
+        this.editQIdx = cat.questions.length - 1; Store.save(); this.broadcastState(); this.renderWorkspace();
       },
       onDragStartQ(idx) { this.dragSrcQIdx = idx; },
       onDropQ(globalCatIdx, targetIdx) {
         const cat = Store.state.categories[globalCatIdx]; if (!cat || this.dragSrcQIdx === null || this.dragSrcQIdx === targetIdx) return;
         const [moved] = cat.questions.splice(this.dragSrcQIdx, 1); cat.questions.splice(targetIdx, 0, moved);
-        this.editQIdx = targetIdx; this.dragSrcQIdx = null; Store.save(); this.renderWorkspace();
+        this.editQIdx = targetIdx; this.dragSrcQIdx = null; Store.save(); this.broadcastState(); this.renderWorkspace();
       },
       renderWorkspace() {
         const body = document.getElementById('ws-body'), s = Store.state.settings;
@@ -1954,17 +1971,18 @@
             <div class="bg-white border border-slate-300 rounded-xl p-5 space-y-4">
               <div class="flex items-center justify-between">
                 <h3 class="font-display font-black text-lg text-[#000a44]">Theme, Fonts &amp; Sizes</h3>
-                <button onclick="Store.state.settings.theme=document.getElementById('ws-theme-select').value;Store.state.settings.fontQuestion=document.getElementById('ws-font-select').value;Store.state.settings.questionSizePx=Number(document.getElementById('ws-q-sz').value)||64;Store.state.settings.answerSizePx=Number(document.getElementById('ws-a-sz').value)||140;Store.state.settings.categorySizePx=Number(document.getElementById('ws-c-sz').value)||124;Store.state.settings.snowEnabled=document.getElementById('ws-snow-toggle').checked;Store.state.settings.confettiEnabled=document.getElementById('ws-confetti-toggle').checked;Store.state.settings.reducedMotion=document.getElementById('ws-reduced-toggle').checked;Store.state.settings.instantFinalReveal=document.getElementById('ws-instant-toggle').checked;Store.state.eventTitle=document.getElementById('ws-event-title').value;Store.save();App.applyTheme();App.render();App.toast('Saved Theme & Fonts!','emerald');" class="px-4 py-2 rounded-lg bg-[#0000cc] text-white font-black text-xs uppercase cursor-pointer">Save Theme</button>
+                <button onclick="Store.state.settings.theme=document.getElementById('ws-theme-select').value;Store.state.settings.fontQuestion=document.getElementById('ws-font-select').value;Store.state.settings.questionSizePx=Number(document.getElementById('ws-q-sz').value)||64;Store.state.settings.answerSizePx=Number(document.getElementById('ws-a-sz').value)||140;Store.state.settings.categorySizePx=Number(document.getElementById('ws-c-sz').value)||124;Store.state.settings.attendanceFontPx=Number(document.getElementById('ws-att-sz').value)||34;Store.state.settings.snowEnabled=document.getElementById('ws-snow-toggle').checked;Store.state.settings.confettiEnabled=document.getElementById('ws-confetti-toggle').checked;Store.state.settings.reducedMotion=document.getElementById('ws-reduced-toggle').checked;Store.state.settings.instantFinalReveal=document.getElementById('ws-instant-toggle').checked;Store.state.eventTitle=document.getElementById('ws-event-title').value;Store.save();App.applyTheme();App.render();App.broadcastState();App.toast('Saved Theme & Fonts!','emerald');" class="px-4 py-2 rounded-lg bg-[#0000cc] text-white font-black text-xs uppercase cursor-pointer">Save Theme</button>
               </div>
               <label class="block text-xs font-bold uppercase text-slate-600">Event Title<input id="ws-event-title" value="${this.escapeHtml(Store.state.eventTitle)}" class="mt-1 w-full border border-slate-400 rounded-lg px-3 py-2 text-sm font-bold" /></label>
               <div class="grid sm:grid-cols-2 gap-4">
                 <label class="text-xs font-bold uppercase text-slate-600">Theme Preset<select id="ws-theme-select" class="mt-1 w-full border border-slate-400 rounded-lg px-3 py-2 text-sm bg-white"><option value="royal" ${s.theme==='royal'?'selected':''}>Royal Blue</option><option value="christmas" ${s.theme==='christmas'?'selected':''}>Christmas</option><option value="studio" ${s.theme==='studio'?'selected':''}>Studio</option><option value="emerald" ${s.theme==='emerald'?'selected':''}>Emerald</option><option value="crimson" ${s.theme==='crimson'?'selected':''}>Crimson Velvet</option><option value="sunset" ${s.theme==='sunset'?'selected':''}>Sunset Gold</option><option value="ocean" ${s.theme==='ocean'?'selected':''}>Ocean Teal</option><option value="amethyst" ${s.theme==='amethyst'?'selected':''}>Amethyst Purple</option><option value="midnight" ${s.theme==='midnight'?'selected':''}>Midnight Slate</option></select></label>
                 <label class="text-xs font-bold uppercase text-slate-600">Question Font<select id="ws-font-select" class="mt-1 w-full border border-slate-400 rounded-lg px-3 py-2 text-sm bg-white"><option value="Montserrat" ${s.fontQuestion==='Montserrat'?'selected':''}>Montserrat</option><option value="Bebas Neue" ${s.fontQuestion==='Bebas Neue'?'selected':''}>Bebas Neue</option><option value="Inter" ${s.fontQuestion==='Inter'?'selected':''}>Inter</option></select></label>
               </div>
-              <div class="grid sm:grid-cols-3 gap-4">
+              <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <label class="block text-xs font-bold uppercase text-slate-600">Question: <span id="ws-q-lbl">${s.questionSizePx}px</span><input id="ws-q-sz" type="range" min="28" max="120" value="${s.questionSizePx}" oninput="document.getElementById('ws-q-lbl').textContent=this.value+'px'" class="mt-1 w-full accent-[#0000cc]" /></label>
                 <label class="block text-xs font-bold uppercase text-slate-600">Answer: <span id="ws-a-lbl">${s.answerSizePx}px</span><input id="ws-a-sz" type="range" min="48" max="220" value="${s.answerSizePx}" oninput="document.getElementById('ws-a-lbl').textContent=this.value+'px'" class="mt-1 w-full accent-[#0000cc]" /></label>
                 <label class="block text-xs font-bold uppercase text-slate-600">Category: <span id="ws-c-lbl">${s.categorySizePx}px</span><input id="ws-c-sz" type="range" min="48" max="160" value="${s.categorySizePx}" oninput="document.getElementById('ws-c-lbl').textContent=this.value+'px'" class="mt-1 w-full accent-[#0000cc]" /></label>
+                <label class="block text-xs font-bold uppercase text-slate-600">Attendance: <span id="ws-att-lbl">${s.attendanceFontPx || 34}px</span><input id="ws-att-sz" type="range" min="20" max="80" value="${s.attendanceFontPx || 34}" oninput="document.getElementById('ws-att-lbl').textContent=this.value+'px'" class="mt-1 w-full accent-[#0000cc]" /></label>
               </div>
               <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-200">
                 <label class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-bold text-slate-700 cursor-pointer"><span>Snow (Christmas)</span><input id="ws-snow-toggle" type="checkbox" ${s.snowEnabled?'checked':''} class="w-4 h-4 accent-[#0000cc]" /></label>
@@ -1986,7 +2004,7 @@
             </div>
             <div class="bg-amber-50 border-b border-amber-300 px-5 py-2.5 flex items-center justify-between">
               <label class="flex items-center gap-2.5 text-xs font-black text-amber-900 cursor-pointer">
-                <input type="checkbox" ${skipCat?'checked':''} onchange="Store.state.roundSkipCatTitle[${this.editRound}]=this.checked;Store.save();App.toast('Updated Round ${this.editRound} Potpourri Mode','amber');" class="w-4 h-4 accent-[#0000cc]" />
+                <input type="checkbox" ${skipCat?'checked':''} onchange="Store.state.roundSkipCatTitle[${this.editRound}]=this.checked;Store.save();App.broadcastState();App.toast('Updated Round ${this.editRound} Potpourri Mode','amber');" class="w-4 h-4 accent-[#0000cc]" />
                 Skip Category Titles for Round ${this.editRound} (Potpourri Mode)
               </label>
             </div>
@@ -2019,7 +2037,7 @@
                   qObj.timer=Number(document.getElementById('ws-q-timer').value)||15;
                   qObj.text=document.getElementById('ws-q-text').value;
                   qObj.answer=document.getElementById('ws-q-ans').value;
-                  Store.save();App.render();App.toast('Saved Question!','emerald');
+                  Store.save();App.render();App.broadcastState();App.toast('Saved Question!','emerald');
                 " class="px-4 py-2 rounded-lg bg-emerald-600 text-white font-black text-xs uppercase cursor-pointer">Save Question</button></div>
                 <input id="ws-cat-name" value="${this.escapeHtml(cat.name)}" class="w-full border border-slate-400 rounded-md px-3 py-2 font-bold text-sm" />
                 <div class="grid grid-cols-3 gap-3">
@@ -2076,7 +2094,7 @@
                   <h3 class="font-display font-black text-lg text-[#000a44]">Keyboard Controls &amp; Shortcuts</h3>
                   <p class="text-xs text-slate-500">Click any key button below, then press your desired key to rebind it.</p>
                 </div>
-                <button onclick="Store.state.shortcuts={...DEFAULT_SHORTCUTS};App.listeningShortcutKey=null;Store.save();App.renderWorkspace();App.toast('Shortcuts reset to defaults','amber');" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-[#000a44] font-black text-xs uppercase cursor-pointer">Reset to Defaults</button>
+                <button onclick="Store.state.shortcuts={...DEFAULT_SHORTCUTS};App.listeningShortcutKey=null;Store.save();App.broadcastState();App.renderWorkspace();App.toast('Shortcuts reset to defaults','amber');" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-[#000a44] font-black text-xs uppercase cursor-pointer">Reset to Defaults</button>
               </div>
               <div class="divide-y divide-slate-200 border border-slate-200 rounded-lg overflow-hidden">
                 ${rows.map(([key, label]) => {
@@ -2095,22 +2113,22 @@
             <div class="bg-white border border-slate-300 rounded-xl p-5 space-y-4">
               <h3 class="font-display font-black text-lg text-[#000a44]">Quick-Jump Stage Controls</h3>
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <button onclick="Store.state.view.screen='opening';Store.save();App.closeWorkspace();" class="bg-slate-800 text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">Opening</button>
-                <button onclick="Store.state.view.screen='attendance';Store.save();App.closeWorkspace();" class="bg-[#000a44] text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">Attendance</button>
-                <button onclick="Store.state.view.introRound=1;Store.state.view.screen='roundIntro';Store.save();App.closeWorkspace();" class="bg-indigo-700 text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">Round 1</button>
-                <button onclick="Store.state.view.introRound=2;Store.state.view.screen='roundIntro';Store.save();App.closeWorkspace();" class="bg-indigo-700 text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">Round 2</button>
-                <button onclick="Store.state.view.introRound=3;Store.state.view.screen='roundIntro';Store.save();App.closeWorkspace();" class="bg-indigo-700 text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">Round 3</button>
+                <button onclick="Store.state.view.screen='opening';Store.save();App.broadcastState();App.closeWorkspace();" class="bg-slate-800 text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">Opening</button>
+                <button onclick="Store.state.view.screen='attendance';Store.save();App.broadcastState();App.closeWorkspace();" class="bg-[#000a44] text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">Attendance</button>
+                <button onclick="Store.state.view.introRound=1;Store.state.view.screen='roundIntro';Store.save();App.broadcastState();App.closeWorkspace();" class="bg-indigo-700 text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">Round 1</button>
+                <button onclick="Store.state.view.introRound=2;Store.state.view.screen='roundIntro';Store.save();App.broadcastState();App.closeWorkspace();" class="bg-indigo-700 text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">Round 2</button>
+                <button onclick="Store.state.view.introRound=3;Store.state.view.screen='roundIntro';Store.save();App.broadcastState();App.closeWorkspace();" class="bg-indigo-700 text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">Round 3</button>
                 <button onclick="App.closeWorkspace();App.handleAction('JUMP_FEUD',{round:1});" class="bg-emerald-700 text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">R1 Flip Board</button>
                 <button onclick="App.closeWorkspace();App.handleAction('JUMP_FEUD',{round:2});" class="bg-sky-700 text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">R2 Flip Board</button>
                 <button onclick="App.closeWorkspace();App.handleAction('SHOW_FINAL');" class="bg-purple-700 text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">Final Podium</button>
                 <button onclick="App.closeWorkspace();App.handleAction('SHOW_COMPLETE');" class="bg-amber-600 text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">Complete Results</button>
                 <button onclick="App.closeWorkspace();App.handleAction('SHOW_MATRIX');" class="bg-[#0000cc] text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">Scoring Matrix</button>
                 <button onclick="App.toggleMute();App.renderWorkspace();" class="bg-slate-600 text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">${s.muted ? '🔇 Unmute Audio' : '🔊 Mute Audio'}</button>
-                <button onclick="if(Store.state.undoStack.length){const prev=JSON.parse(Store.state.undoStack.pop());Store.state.teams=prev.teams;Store.state.scoresMap=prev.scoresMap;Store.state.statusMap=prev.statusMap;Store.state.view=prev.view;Store.save();App.render();App.toast('Undid last action','emerald');}else{App.toast('Nothing to undo','amber');}" class="bg-rose-700 text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">↩ Undo Last</button>
+                <button onclick="if(Store.state.undoStack.length){const prev=JSON.parse(Store.state.undoStack.pop());Store.state.teams=prev.teams;Store.state.scoresMap=prev.scoresMap;Store.state.statusMap=prev.statusMap;Store.state.view=prev.view;Store.save();App.render();App.broadcastState();App.toast('Undid last action','emerald');}else{App.toast('Nothing to undo','amber');}" class="bg-rose-700 text-white rounded-lg py-2.5 text-xs font-black uppercase cursor-pointer">↩ Undo Last</button>
               </div>
               <label class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-4 py-3 text-xs font-bold text-[#000a44] cursor-pointer">
                 <span>Instant Final Podium Reveal (Skip Roulette Spin)</span>
-                <input type="checkbox" ${s.instantFinalReveal?'checked':''} onchange="Store.state.settings.instantFinalReveal=this.checked;Store.save();App.toast(this.checked?'Instant reveal ON':'Roulette spin ON','sky');" class="w-4 h-4 accent-[#0000cc]" />
+                <input type="checkbox" ${s.instantFinalReveal?'checked':''} onchange="Store.state.settings.instantFinalReveal=this.checked;Store.save();App.broadcastState();App.toast(this.checked?'Instant reveal ON':'Roulette spin ON','sky');" class="w-4 h-4 accent-[#0000cc]" />
               </label>
             </div>
           </div>`;
@@ -2166,7 +2184,7 @@
         const names = (document.getElementById('bulk-teams-box').value || '').split('\n').map(s => s.trim()).filter(Boolean);
         if (!names.length) return;
         Store.state.teams = names.map((n, i) => ({ id: 't-' + Date.now() + '-' + i, name: n.toUpperCase(), score: 0 }));
-        Store.recalcTotals(); Store.save(); this.render(); this.toast(`Saved ${names.length} teams`, 'emerald');
+        Store.recalcTotals(); Store.save(); this.render(); this.broadcastState(); this.toast(`Saved ${names.length} teams`, 'emerald');
       },
       exportJSON() {
         const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(Store.state, null, 2)], { type: 'application/json' })); a.download = `elementary-trivia-backup-${Store.state.sessionToken}.json`; a.click();
