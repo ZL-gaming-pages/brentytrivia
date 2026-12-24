@@ -822,6 +822,12 @@
         const params = new URLSearchParams(window.location.search);
         const roomFromUrl = params.get('room') || '';
         const isRemoteUrl = params.get('mode') === 'remote' || window.location.hash === '#remote';
+        if (isRemoteUrl) {
+          const urlUser = params.get('u');
+          const urlPin = params.get('p');
+          if (urlUser) Store.state.remoteName = decodeURIComponent(urlUser);
+          if (urlPin) Store.state.remotePin = decodeURIComponent(urlPin);
+        }
         this.applyTheme();
         SyncLayer.init((msg) => {
           if (msg.type === 'STATE_SYNC') {
@@ -1008,8 +1014,11 @@
       },
       sendRemote(action, data = {}) {
         const now = Date.now(); if (now - this.lastTap < 160) return; this.lastTap = now;
-        if (this.mode === 'remote' && SyncLayer.status === 'connected') {
+        if (this.mode === 'remote') {
           SyncLayer.broadcast({ type: 'REMOTE_ACTION', action, data });
+          if (SyncLayer.status !== 'connected') {
+            this.toast('Connecting to host screen...', 'amber');
+          }
           return;
         }
         this.handleAction(action, data);
@@ -1748,7 +1757,7 @@
         } else if (this.wsTab === 'pairing') {
           const baseUrl = window.location.href.split('#')[0].split('?')[0];
           const roomId = SyncLayer.buildRoomId(Store.state.sessionToken, Store.state.remoteName);
-          const remoteUrl = `${baseUrl}?room=${encodeURIComponent(roomId)}#remote`;
+          const remoteUrl = `${baseUrl}?room=${encodeURIComponent(roomId)}&u=${encodeURIComponent(Store.state.remoteName || 'HOST-MAIN')}&p=${encodeURIComponent(Store.state.remotePin || '2026')}#remote`;
           const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=10&data=${encodeURIComponent(remoteUrl)}`;
           body.innerHTML = `<div class="p-6 max-w-3xl mx-auto space-y-4">
             <div class="bg-white border border-slate-300 rounded-xl p-5 space-y-4">
