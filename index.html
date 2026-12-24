@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Elementary Trivia Challenge — Live Event & Host Remote</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800;900&family=Montserrat:wght@600;700;800;900&display=swap" rel="stylesheet" />
@@ -318,7 +319,7 @@
     <div class="rounded-2xl bg-[#0b1749] border border-white/15 p-3 flex items-center justify-between shadow-lg">
       <div>
         <div class="text-[10px] uppercase tracking-widest text-sky-300 font-bold" id="remote-host-name-badge">HOST-MAIN</div>
-        <div class="flex items-center gap-2 mt-0.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span><span class="text-xs font-extrabold">Local Sync Active</span></div>
+        <div class="flex items-center gap-2 mt-0.5"><span id="remote-sync-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400"></span><span id="remote-sync-label" class="text-xs font-extrabold">Connecting...</span></div>
       </div>
       <div class="flex gap-1.5">
         <button onclick="App.toggleMute()" id="remote-mute-btn" class="remote-btn px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs font-bold cursor-pointer">🔊</button>
@@ -529,13 +530,112 @@
 
     const SyncLayer = {
       channel: null,
-      init(onMessage) {
-        if ('BroadcastChannel' in window) {
-          this.channel = new BroadcastChannel('elementary-trivia-live-v4');
-          this.channel.onmessage = (e) => { if (e.data && onMessage) onMessage(e.data); };
-        }
+      role: 'display', // 'display' | 'remote'
+      roomId: '',
+      peer: null,
+      hostConn: null,
+      clientConns: new Set(),
+      status: 'local', // 'local' | 'connecting' | 'connected'
+      onMessage: null,
+      onStatus: null,
+
+      buildRoomId(sessionToken, remoteName) {
+        const cleanTok = String(sessionToken || 'DEFAULT').replace(/[^a-zA-Z0-9]/g, '').toLowerCase().slice(0, 12);
+        const cleanName = String(remoteName || 'HOSTMAIN').replace(/[^a-zA-Z0-9]/g, '').toLowerCase().slice(0, 12);
+        return `etlive-${cleanTok}-${cleanName}`;
       },
-      broadcast(msg) { if (this.channel) { try { this.channel.postMessage(msg); } catch (_) {} } }
+
+      setStatus(next) {
+        this.status = next;
+        if (this.onStatus) this.onStatus(next);
+      },
+
+      init(onMessage, opts = {}) {
+        this.onMessage = onMessage;
+        this.onStatus = opts.onStatus || null;
+        this.role = opts.role || 'display';
+        this.roomId = opts.roomId || this.buildRoomId(Store.state.sessionToken, Store.state.remoteName);
+
+        if ('BroadcastChannel' in window && !this.channel) {
+          this.channel = new BroadcastChannel('elementary-trivia-live-v4');
+          this.channel.onmessage = (e) => { if (e.data && this.onMessage) this.onMessage(e.data); };
+        }
+        this.connectPeer();
+      },
+
+      connectPeer() {
+        if (typeof window.Peer !== 'function') { this.setStatus('local'); return; }
+        if (this.peer) { try { this.peer.destroy(); } catch (_) {} this.peer = null; }
+        this.clientConns.clear();
+        this.hostConn = null;
+        this.setStatus('connecting');
+
+        const peerId = this.role === 'display'
+          ? this.roomId
+          : `${this.roomId}-r-${Math.random().toString(36).slice(2, 7)}`;
+
+        let peer;
+        try {
+          peer = new window.Peer(peerId, { debug: 0 });
+        } catch (err) {
+          this.setStatus('local');
+          return;
+        }
+        this.peer = peer;
+
+        peer.on('open', () => {
+          if (this.role === 'display') {
+            this.setStatus(this.clientConns.size ? 'connected' : 'local');
+            if (window.App && typeof App.broadcastState === 'function') App.broadcastState();
+          } else {
+            const conn = peer.connect(this.roomId, { reliable: true });
+            this.hostConn = conn;
+            conn.on('open', () => {
+              this.setStatus('connected');
+              conn.send({ type: 'HELLO_REMOTE' });
+            });
+            conn.on('data', (data) => { if (data && this.onMessage) this.onMessage(data); });
+            conn.on('close', () => { this.setStatus('connecting'); });
+            conn.on('error', () => { this.setStatus('local'); });
+          }
+        });
+
+        peer.on('connection', (conn) => {
+          if (this.role !== 'display') return;
+          this.clientConns.add(conn);
+          this.setStatus('connected');
+          conn.on('open', () => {
+            if (window.App) conn.send({ type: 'STATE_SYNC', payload: Store.state });
+          });
+          conn.on('data', (data) => {
+            if (!data) return;
+            if (data.type === 'HELLO_REMOTE' && window.App) {
+              conn.send({ type: 'STATE_SYNC', payload: Store.state });
+              return;
+            }
+            if (this.onMessage) this.onMessage(data);
+          });
+          conn.on('close', () => {
+            this.clientConns.delete(conn);
+            if (!this.clientConns.size) this.setStatus('local');
+          });
+        });
+
+        peer.on('error', () => {
+          this.setStatus('local');
+        });
+      },
+
+      broadcast(msg) {
+        if (this.channel) { try { this.channel.postMessage(msg); } catch (_) {} }
+        if (this.role === 'display') {
+          this.clientConns.forEach((conn) => {
+            if (conn && conn.open) { try { conn.send(msg); } catch (_) {} }
+          });
+        } else if (this.hostConn && this.hostConn.open) {
+          try { this.hostConn.send(msg); } catch (_) {}
+        }
+      }
     };
 
     const SAMPLE_CATEGORIES = [
@@ -703,7 +803,8 @@
       init() {
         Store.load();
         const params = new URLSearchParams(window.location.search);
-        if (params.get('mode') === 'remote' || window.location.hash === '#remote') this.requestRemoteAccess();
+        const roomFromUrl = params.get('room') || '';
+        const isRemoteUrl = params.get('mode') === 'remote' || window.location.hash === '#remote';
         this.applyTheme();
         SyncLayer.init((msg) => {
           if (msg.type === 'STATE_SYNC') {
@@ -728,9 +829,30 @@
             }
           }
           else if (msg.type === 'REMOTE_ACTION' && this.mode === 'display') this.handleAction(msg.action, msg.data);
+        }, {
+          role: isRemoteUrl ? 'remote' : 'display',
+          roomId: roomFromUrl || undefined,
+          onStatus: (st) => this.updateRemoteSyncBadge(st)
         });
+        if (isRemoteUrl) this.requestRemoteAccess();
         this.bindKeyboard();
         this.render();
+      },
+
+      updateRemoteSyncBadge(st) {
+        const dot = document.getElementById('remote-sync-dot');
+        const lbl = document.getElementById('remote-sync-label');
+        if (!dot || !lbl) return;
+        if (st === 'connected') {
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+          lbl.textContent = 'Host Linked';
+        } else if (st === 'connecting') {
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
+          lbl.textContent = 'Connecting...';
+        } else {
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-sky-400';
+          lbl.textContent = 'Local Only';
+        }
       },
 
       escapeHtml(str) { return String(str ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); },
@@ -860,7 +982,6 @@
         const now = Date.now(); if (now - this.lastTap < 160) return; this.lastTap = now;
         this.handleAction(action, data); SyncLayer.broadcast({ type: 'REMOTE_ACTION', action, data });
       },
-      /* Smooth 3D flip helper — forces a clean frame so the CSS transition always fires */
       animateFlipElement(el) {
         if (!el || el.classList.contains('is-flipped')) return;
         void el.offsetWidth;
@@ -1320,7 +1441,6 @@
           el.style.transform = `translateY(-${Number(el.dataset.steps) * 1.08}em)`;
         });
       },
-      /* Roulette animation runs for all ranks EXCEPT Champion (1st place), which reveals instantly */
       triggerFinalRevealEffects() {
         clearTimeout(this.rollTimer);
         clearTimeout(this.rollFallbackTimer);
@@ -1353,7 +1473,6 @@
           this.rollFallbackTimer = null;
         };
 
-        // Instant reveal for Champion (1st place), or when reduced motion / instant toggle / single team is active
         if (rank === 1 || pool.length <= 1 || Store.state.settings.reducedMotion || Store.state.settings.instantFinalReveal) {
           settle();
           return;
@@ -1395,6 +1514,7 @@
           const st = q ? (Store.state.statusMap[t.id] || {})[q.id] : null;
           return `<div class="flex items-center justify-between bg-slate-950/70 border border-white/10 rounded-xl p-2 gap-2"><div class="min-w-0"><div class="font-bold text-xs truncate">${this.escapeHtml(t.name)}</div><div class="text-[10px] font-bold text-[#facc15]">${st === 'correct' ? '● CORRECT' : st === 'incorrect' ? '● WRONG' : this.formatPts(t.score)}</div></div><div class="flex items-center gap-1.5 shrink-0"><button onclick="App.sendRemote('MARK_TEAM', {teamId:'${t.id}', isCorrect:true})" class="remote-btn px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-black text-xs cursor-pointer">✓</button><button onclick="App.sendRemote('MARK_TEAM', {teamId:'${t.id}', isCorrect:false})" class="remote-btn px-3 py-1.5 rounded-lg bg-rose-600 text-white font-black text-xs cursor-pointer">✕</button></div></div>`;
         }).join('');
+        this.updateRemoteSyncBadge(SyncLayer.status);
       },
 
       openWorkspace(tab = 'theme') {
@@ -1594,7 +1714,8 @@
           </div>`;
         } else if (this.wsTab === 'pairing') {
           const baseUrl = window.location.href.split('#')[0].split('?')[0];
-          const remoteUrl = `${baseUrl}#remote`;
+          const roomId = SyncLayer.buildRoomId(Store.state.sessionToken, Store.state.remoteName);
+          const remoteUrl = `${baseUrl}?room=${encodeURIComponent(roomId)}#remote`;
           const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=10&data=${encodeURIComponent(remoteUrl)}`;
           body.innerHTML = `<div class="p-6 max-w-3xl mx-auto space-y-4">
             <div class="bg-white border border-slate-300 rounded-xl p-5 space-y-4">
@@ -1603,7 +1724,7 @@
                 <label class="block text-xs font-bold uppercase text-slate-700">4-Digit PIN<input id="ws-remote-pin" value="${this.escapeHtml(Store.state.remotePin || '2026')}" maxlength="8" class="mt-1 w-full border border-slate-400 rounded-lg px-3 py-2 text-sm font-black tracking-widest" /></label>
               </div>
               <div class="flex flex-wrap gap-2">
-                <button onclick="Store.state.remoteName=(document.getElementById('ws-remote-name').value||'HOST-MAIN').toUpperCase();Store.state.remotePin=document.getElementById('ws-remote-pin').value||'2026';Store.save();App.applyTheme();App.toast('Saved!','emerald');" class="px-4 py-2 rounded-lg bg-emerald-600 text-white font-black text-xs uppercase cursor-pointer">Save Name &amp; PIN</button>
+                <button onclick="Store.state.remoteName=(document.getElementById('ws-remote-name').value||'HOST-MAIN').toUpperCase();Store.state.remotePin=document.getElementById('ws-remote-pin').value||'2026';Store.save();App.applyTheme();SyncLayer.roomId=SyncLayer.buildRoomId(Store.state.sessionToken,Store.state.remoteName);SyncLayer.connectPeer();App.renderWorkspace();App.toast('Saved & refreshed room!','emerald');" class="px-4 py-2 rounded-lg bg-emerald-600 text-white font-black text-xs uppercase cursor-pointer">Save Name &amp; PIN</button>
                 <button onclick="App.exportJSON()" class="px-4 py-2 rounded-lg bg-[#0000cc] text-white font-bold text-xs uppercase cursor-pointer">↓ Export JSON Backup</button>
                 <button onclick="App.confirm('Reset Event?','This will restore all default teams, questions, and scores.',()=>{localStorage.removeItem('${STORAGE_KEY}');Store.state=createDefaultState();Store.save();App.applyTheme();App.renderWorkspace();App.render();App.toast('Event reset','amber');});" class="px-4 py-2 rounded-lg bg-rose-600 text-white font-bold text-xs uppercase cursor-pointer">Reset Event</button>
               </div>
@@ -1616,7 +1737,7 @@
               <div class="flex-1 space-y-2.5 text-center sm:text-left">
                 <div class="text-[11px] font-black uppercase tracking-widest text-[#0000cc]">GitHub Pages Phone Remote QR</div>
                 <h3 class="font-display font-black text-xl text-[#000a44]">Scan to Open Host Remote</h3>
-                <p class="text-xs text-slate-600 leading-relaxed">Host this HTML file on <strong>GitHub Pages</strong>, open this tab, and scan the QR code with your phone to jump straight to the PIN-protected remote.</p>
+                <p class="text-xs text-slate-600 leading-relaxed">Host this HTML file on <strong>GitHub Pages</strong>, open this tab, and scan the QR code with your phone to join room <strong>${this.escapeHtml(roomId)}</strong> and open the PIN-protected remote.</p>
                 <div class="flex flex-col sm:flex-row gap-2 pt-1">
                   <input id="ws-remote-url" type="text" readonly value="${this.escapeHtml(remoteUrl)}" class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono bg-slate-50 text-slate-700" />
                   <button onclick="const el=document.getElementById('ws-remote-url');el.select();document.execCommand('copy');App.toast('Remote URL copied!','emerald');" class="px-4 py-2 rounded-lg bg-[#000a44] hover:bg-[#0000cc] text-white font-black text-xs uppercase cursor-pointer">Copy Link</button>
