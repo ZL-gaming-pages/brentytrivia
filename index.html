@@ -50,6 +50,31 @@
       --stage-accent: #facc15; --stage-accent-2: #34d399;
       --stage-line: rgba(52, 211, 153, 0.35); --stage-surface: rgba(4, 47, 36, 0.94);
     }
+    body[data-theme="crimson"] {
+      --stage-bg-1: #4c0519; --stage-bg-2: #1a0209; --stage-text: #fff1f2;
+      --stage-accent: #facc15; --stage-accent-2: #fb7185;
+      --stage-line: rgba(251, 113, 133, 0.35); --stage-surface: rgba(56, 7, 22, 0.94);
+    }
+    body[data-theme="sunset"] {
+      --stage-bg-1: #7c2d12; --stage-bg-2: #270b04; --stage-text: #fff7ed;
+      --stage-accent: #fde047; --stage-accent-2: #fb923c;
+      --stage-line: rgba(251, 146, 60, 0.38); --stage-surface: rgba(67, 20, 7, 0.94);
+    }
+    body[data-theme="ocean"] {
+      --stage-bg-1: #0c4a6e; --stage-bg-2: #041c2c; --stage-text: #f0f9ff;
+      --stage-accent: #facc15; --stage-accent-2: #22d3ee;
+      --stage-line: rgba(34, 211, 238, 0.35); --stage-surface: rgba(8, 47, 73, 0.94);
+    }
+    body[data-theme="amethyst"] {
+      --stage-bg-1: #4c1d95; --stage-bg-2: #170831; --stage-text: #f5f3ff;
+      --stage-accent: #facc15; --stage-accent-2: #c084fc;
+      --stage-line: rgba(192, 132, 252, 0.35); --stage-surface: rgba(46, 16, 101, 0.94);
+    }
+    body[data-theme="midnight"] {
+      --stage-bg-1: #1e293b; --stage-bg-2: #020617; --stage-text: #f8fafc;
+      --stage-accent: #38bdf8; --stage-accent-2: #facc15;
+      --stage-line: rgba(148, 163, 184, 0.32); --stage-surface: rgba(15, 23, 42, 0.94);
+    }
 
     body[data-reduced-motion="true"] {
       --anim-dur: 0.01s !important;
@@ -345,6 +370,10 @@
       <div class="flex items-center justify-between gap-2 mb-1">
         <span class="text-[10px] uppercase tracking-wider text-[#facc15] font-black" id="remote-screen-label">Current View: Title Deck</span>
         <span class="text-[10px] font-black px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/30" id="remote-qval-badge">READY</span>
+      </div>
+      <div id="remote-ready-status" class="mt-1.5 flex items-center gap-1.5 text-[11px] font-bold text-slate-300">
+        <span id="remote-ready-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+        <span id="remote-ready-label">Waiting for host screen sync...</span>
       </div>
       <div id="remote-qa-container" class="hidden mt-2 pt-2 border-t border-white/10">
         <div class="text-sm font-bold leading-snug text-white" id="remote-q-text">Ready to begin</div>
@@ -821,6 +850,7 @@
       mode: 'display', remoteUnlocked: false, timerInt: null, scoreboardTimeout: null,
       rollTimer: null, rollFallbackTimer: null, rollRunId: 0, lastTap: 0, remoteHideAnswer: false, wsTab: 'theme',
       editRound: 1, editCatIdx: 0, editQIdx: 0, dragSrcQIdx: null, listeningShortcutKey: null,
+      hostSyncedScreen: null,
 
       init() {
         Store.load();
@@ -838,6 +868,7 @@
           if (msg.type === 'STATE_SYNC') {
             const prevScreen = Store.state.view.screen;
             Store.state = msg.payload;
+            this.hostSyncedScreen = Store.state.view?.screen || null;
             this.applyTheme();
             const v = Store.state.view;
             if (this.mode === 'display' && prevScreen === v.screen && (v.screen === 'attendance' || v.screen === 'feudBoard' || v.screen === 'catIntro')) {
@@ -870,16 +901,55 @@
       updateRemoteSyncBadge(st) {
         const dot = document.getElementById('remote-sync-dot');
         const lbl = document.getElementById('remote-sync-label');
-        if (!dot || !lbl) return;
-        if (st === 'connected') {
-          dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
-          lbl.textContent = 'Host Linked';
-        } else if (st === 'connecting') {
-          dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
-          lbl.textContent = 'Connecting...';
+        if (dot && lbl) {
+          if (st === 'connected') {
+            dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+            lbl.textContent = 'Host Linked';
+          } else if (st === 'connecting') {
+            dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
+            lbl.textContent = 'Connecting...';
+          } else {
+            dot.className = 'w-2.5 h-2.5 rounded-full bg-sky-400';
+            lbl.textContent = 'Local Only';
+          }
+        }
+        const wsDot = document.getElementById('ws-pairing-status-dot');
+        const wsLbl = document.getElementById('ws-pairing-status-label');
+        if (wsDot && wsLbl) {
+          const count = SyncLayer.clientConns ? SyncLayer.clientConns.size : 0;
+          if (st === 'connected' || count > 0) {
+            wsDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
+            wsLbl.textContent = count > 1 ? `Connected (${count} phones)` : 'Phone Connected for Remote';
+          } else if (st === 'connecting') {
+            wsDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
+            wsLbl.textContent = 'Waiting for phone remote...';
+          } else {
+            wsDot.className = 'w-2.5 h-2.5 rounded-full bg-slate-400';
+            wsLbl.textContent = 'Not Connected';
+          }
+        }
+        this.updateRemoteReadyStatus();
+      },
+
+      updateRemoteReadyStatus() {
+        const rDot = document.getElementById('remote-ready-dot');
+        const rLbl = document.getElementById('remote-ready-label');
+        if (!rDot || !rLbl) return;
+        const curScreen = Store.state.view?.screen;
+        const isConnected = SyncLayer.status === 'connected';
+        const isSameScreen = !!this.hostSyncedScreen && this.hostSyncedScreen === curScreen;
+        if (isConnected && isSameScreen) {
+          rDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+          rLbl.className = 'text-emerald-300';
+          rLbl.textContent = 'Ready to execute (Synced with host screen)';
+        } else if (isConnected) {
+          rDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+          rLbl.className = 'text-amber-300';
+          rLbl.textContent = 'Syncing current view...';
         } else {
-          dot.className = 'w-2.5 h-2.5 rounded-full bg-sky-400';
-          lbl.textContent = 'Local Only';
+          rDot.className = 'w-2 h-2 rounded-full bg-slate-400';
+          rLbl.className = 'text-slate-300';
+          rLbl.textContent = 'Waiting for host screen sync...';
         }
       },
 
@@ -1607,6 +1677,7 @@
           return `<div class="flex items-center justify-between bg-slate-950/70 border border-white/10 rounded-xl p-2 gap-2"><div class="min-w-0"><div class="font-bold text-xs truncate">${this.escapeHtml(t.name)}</div><div class="text-[10px] font-bold text-[#facc15]">${st === 'correct' ? '● CORRECT' : st === 'incorrect' ? '● WRONG' : this.formatPts(t.score)}</div></div><div class="flex items-center gap-1.5 shrink-0"><button onclick="App.sendRemote('MARK_TEAM', {teamId:'${t.id}', isCorrect:true})" class="remote-btn px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-black text-xs cursor-pointer">✓</button><button onclick="App.sendRemote('MARK_TEAM', {teamId:'${t.id}', isCorrect:false})" class="remote-btn px-3 py-1.5 rounded-lg bg-rose-600 text-white font-black text-xs cursor-pointer">✕</button></div></div>`;
         }).join('');
         this.updateRemoteSyncBadge(SyncLayer.status);
+        this.updateRemoteReadyStatus();
       },
 
       openWorkspace(tab = 'theme') {
@@ -1650,7 +1721,7 @@
               </div>
               <label class="block text-xs font-bold uppercase text-slate-600">Event Title<input id="ws-event-title" value="${this.escapeHtml(Store.state.eventTitle)}" class="mt-1 w-full border border-slate-400 rounded-lg px-3 py-2 text-sm font-bold" /></label>
               <div class="grid sm:grid-cols-2 gap-4">
-                <label class="text-xs font-bold uppercase text-slate-600">Theme Preset<select id="ws-theme-select" class="mt-1 w-full border border-slate-400 rounded-lg px-3 py-2 text-sm bg-white"><option value="royal" ${s.theme==='royal'?'selected':''}>Royal Blue</option><option value="christmas" ${s.theme==='christmas'?'selected':''}>Christmas</option><option value="studio" ${s.theme==='studio'?'selected':''}>Studio</option><option value="emerald" ${s.theme==='emerald'?'selected':''}>Emerald</option></select></label>
+                <label class="text-xs font-bold uppercase text-slate-600">Theme Preset<select id="ws-theme-select" class="mt-1 w-full border border-slate-400 rounded-lg px-3 py-2 text-sm bg-white"><option value="royal" ${s.theme==='royal'?'selected':''}>Royal Blue</option><option value="christmas" ${s.theme==='christmas'?'selected':''}>Christmas</option><option value="studio" ${s.theme==='studio'?'selected':''}>Studio</option><option value="emerald" ${s.theme==='emerald'?'selected':''}>Emerald</option><option value="crimson" ${s.theme==='crimson'?'selected':''}>Crimson Velvet</option><option value="sunset" ${s.theme==='sunset'?'selected':''}>Sunset Gold</option><option value="ocean" ${s.theme==='ocean'?'selected':''}>Ocean Teal</option><option value="amethyst" ${s.theme==='amethyst'?'selected':''}>Amethyst Purple</option><option value="midnight" ${s.theme==='midnight'?'selected':''}>Midnight Slate</option></select></label>
                 <label class="text-xs font-bold uppercase text-slate-600">Question Font<select id="ws-font-select" class="mt-1 w-full border border-slate-400 rounded-lg px-3 py-2 text-sm bg-white"><option value="Montserrat" ${s.fontQuestion==='Montserrat'?'selected':''}>Montserrat</option><option value="Bebas Neue" ${s.fontQuestion==='Bebas Neue'?'selected':''}>Bebas Neue</option><option value="Inter" ${s.fontQuestion==='Inter'?'selected':''}>Inter</option></select></label>
               </div>
               <div class="grid sm:grid-cols-3 gap-4">
@@ -1827,6 +1898,10 @@
                 <button onclick="App.exportJSON()" class="px-4 py-2 rounded-lg bg-[#0000cc] text-white font-bold text-xs uppercase cursor-pointer">↓ Export JSON Backup</button>
                 <button onclick="App.confirm('Reset Event?','This will restore all default teams, questions, and scores and return to the Title Deck.',()=>{localStorage.removeItem('${STORAGE_KEY}');Store.state=createDefaultState();Store.state.view.screen='opening';Store.save();App.applyTheme();App.renderWorkspace();App.render();App.broadcastState();App.toast('Event reset — showing Title Deck','amber');});" class="px-4 py-2 rounded-lg bg-rose-600 text-white font-bold text-xs uppercase cursor-pointer">Reset Event</button>
               </div>
+              <div class="flex items-center gap-2.5 rounded-lg bg-slate-50 border border-slate-300 px-3.5 py-2.5 text-xs font-bold text-[#000a44]">
+                <span id="ws-pairing-status-dot" class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
+                <span>Remote Connection Status: <strong id="ws-pairing-status-label">Not Connected</strong></span>
+              </div>
               <div id="ws-cred-notice" class="hidden rounded-lg bg-emerald-50 border border-emerald-400 px-3.5 py-2.5 text-xs font-bold text-emerald-900">
                 ✓ Username &amp; Password have taken effect! Please <strong>scan the updated QR code below again</strong> on your phone to log in with your new credentials.
               </div>
@@ -1847,6 +1922,7 @@
               </div>
             </div>
           </div>`;
+          this.updateRemoteSyncBadge(SyncLayer.status);
         }
       },
       bulkSaveTeams() {
