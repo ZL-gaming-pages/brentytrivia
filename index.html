@@ -285,7 +285,10 @@
           <input id="gate-remote-name" type="text" placeholder="e.g. HOST-MAIN" autocomplete="username" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-white/25 text-white font-bold text-sm focus:outline-none focus:border-[#facc15]" />
         </label>
         <label class="block text-[11px] font-bold uppercase text-slate-300">Password
-          <input id="gate-remote-pin" type="password" placeholder="••••••••" autocomplete="current-password" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-white/25 text-[#facc15] font-black text-center text-base focus:outline-none focus:border-[#facc15]" />
+          <div class="relative mt-1">
+            <input id="gate-remote-pin" type="password" placeholder="••••••••" autocomplete="current-password" class="w-full px-3.5 py-2.5 pr-11 rounded-xl bg-slate-950 border border-white/25 text-[#facc15] font-black text-center text-base focus:outline-none focus:border-[#facc15]" />
+            <button type="button" onclick="App.togglePasswordVisibility('gate-remote-pin', this)" title="Show / Hide Password" aria-label="Show / Hide Password" class="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg hover:bg-white/10 text-slate-300 flex items-center justify-center cursor-pointer text-sm">👁</button>
+          </div>
         </label>
       </div>
       <div id="gate-error-msg" class="text-xs font-bold text-rose-400 hidden">Invalid Username or Password.</div>
@@ -340,16 +343,18 @@
     </div>
     <div class="rounded-2xl bg-[#0b1749] border-l-4 border-[#facc15] p-3.5 shadow-lg">
       <div class="flex items-center justify-between gap-2 mb-1">
-        <span class="text-[10px] uppercase tracking-wider text-[#facc15] font-black" id="remote-screen-label">TITLE</span>
+        <span class="text-[10px] uppercase tracking-wider text-[#facc15] font-black" id="remote-screen-label">Current View: Title Deck</span>
         <span class="text-[10px] font-black px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/30" id="remote-qval-badge">READY</span>
       </div>
-      <div class="text-sm font-bold leading-snug text-white" id="remote-q-text">Ready to begin</div>
-      <div class="mt-2.5 pt-2.5 border-t border-white/10">
-        <div class="flex items-center justify-between mb-1.5">
-          <span class="text-[10px] uppercase tracking-wider text-emerald-300 font-bold">Correct Answer</span>
-          <button onclick="App.toggleRemoteAnswer()" id="remote-ans-toggle-btn" class="remote-btn px-2.5 py-1 rounded-lg bg-slate-900 border border-white/20 text-[11px] font-bold text-amber-300 cursor-pointer">Hide Answer</button>
+      <div id="remote-qa-container" class="hidden mt-2 pt-2 border-t border-white/10">
+        <div class="text-sm font-bold leading-snug text-white" id="remote-q-text">Ready to begin</div>
+        <div class="mt-2.5 pt-2.5 border-t border-white/10">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[10px] uppercase tracking-wider text-emerald-300 font-bold">Correct Answer</span>
+            <button onclick="App.toggleRemoteAnswer()" id="remote-ans-toggle-btn" class="remote-btn px-2.5 py-1 rounded-lg bg-slate-900 border border-white/20 text-[11px] font-bold text-amber-300 cursor-pointer">Hide Answer</button>
+          </div>
+          <div id="remote-a-box" class="text-xs text-emerald-200 font-bold bg-emerald-950/70 border border-emerald-500/40 rounded-lg px-2.5 py-2">—</div>
         </div>
-        <div id="remote-a-box" class="text-xs text-emerald-200 font-bold bg-emerald-950/70 border border-emerald-500/40 rounded-lg px-2.5 py-2">—</div>
       </div>
     </div>
     <div class="rounded-2xl bg-[#0b1749] border border-white/15 p-3">
@@ -365,7 +370,7 @@
     </div>
     <button onclick="App.sendRemote('REVEAL')" class="remote-btn w-full py-3.5 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-display font-black text-sm uppercase shadow cursor-pointer">👁 Reveal Answer / Flip Tile</button>
     <div class="grid grid-cols-2 gap-2">
-      <button onclick="App.sendRemote('NEXT_QUESTION')" class="remote-btn py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-display font-black text-xs uppercase shadow cursor-pointer">⏭ Next Question</button>
+      <button onclick="App.sendRemote('PREV')" class="remote-btn py-3.5 rounded-2xl bg-slate-700 hover:bg-slate-600 text-white font-display font-black text-xs uppercase shadow cursor-pointer">⬅ Back</button>
       <button onclick="App.sendRemote('ADVANCE')" class="remote-btn py-3.5 rounded-2xl bg-[#facc15] hover:bg-yellow-300 text-[#000a36] font-display font-black text-xs uppercase shadow cursor-pointer">▶ Next Page / Step</button>
     </div>
     <button onclick="App.toggleRemoteAccordion('scoreboard')" class="remote-btn w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-display font-black text-sm uppercase shadow cursor-pointer">📊 Scoreboard ▾</button>
@@ -394,9 +399,9 @@
     <div class="w-full h-full max-w-6xl mx-auto md:my-5 md:h-[calc(100vh-2.5rem)] bg-white text-[#000a36] md:rounded-xl overflow-hidden shadow-2xl flex flex-col">
       <div class="h-1.5 w-full bg-[#facc15] shrink-0"></div>
       <div class="bg-[#000a44] text-white px-5 py-3.5 flex items-center justify-between shrink-0 gap-4">
-        <div>
-          <div class="text-[10px] font-bold tracking-[0.2em] text-slate-300 uppercase">Board Workspace</div>
-          <h2 class="font-display font-black text-2xl leading-tight">Edit Event</h2>
+        <div class="min-w-0 flex-1">
+          <div class="text-[10px] font-bold tracking-[0.2em] text-slate-300 uppercase">Board Workspace • Event Name</div>
+          <input id="ws-header-event-title" type="text" onchange="App.updateEventTitle(this.value)" placeholder="Enter Event Name" class="mt-0.5 w-full max-w-md bg-white/10 hover:bg-white/15 focus:bg-white/20 border border-white/25 focus:border-[#facc15] rounded-lg px-2.5 py-1 font-display font-black text-lg text-white focus:outline-none" />
         </div>
         <div class="flex items-center gap-2.5">
           <button onclick="App.closeWorkspace();App.handleAction('SHOW_MATRIX');" class="px-3 py-1.5 rounded-lg bg-[#facc15] text-[#000a36] text-[11px] font-black uppercase cursor-pointer">Full Scoring Matrix</button>
@@ -999,6 +1004,25 @@
         Store.recalcTotals(); Store.save(); this.render(); this.broadcastState(); this.openMatrixQuestionModal(catIdx, qIdx);
       },
       toggleMute() { Store.state.settings.muted = !Store.state.settings.muted; this.applyTheme(); Store.save(); },
+      togglePasswordVisibility(inputId, btn) {
+        const inp = document.getElementById(inputId);
+        if (!inp) return;
+        const isHidden = inp.type === 'password';
+        inp.type = isHidden ? 'text' : 'password';
+        if (btn) btn.textContent = isHidden ? '🙈' : '👁';
+      },
+      updateEventTitle(val) {
+        const clean = String(val || '').trim() || 'ELEMENTARY TRIVIA CHALLENGE';
+        Store.state.eventTitle = clean;
+        Store.save();
+        this.render();
+        this.broadcastState();
+        const themeInp = document.getElementById('ws-event-title');
+        if (themeInp && themeInp.value !== clean) themeInp.value = clean;
+        const hdrInp = document.getElementById('ws-header-event-title');
+        if (hdrInp && hdrInp.value !== clean) hdrInp.value = clean;
+        this.toast('Event name updated!', 'emerald');
+      },
       toggleRemoteAnswer() { this.remoteHideAnswer = !this.remoteHideAnswer; this.renderRemote(); },
       toggleRemoteAccordion(key) { document.getElementById(`remote-acc-${key}`)?.classList.toggle('hidden'); },
       cycleTeamScore(teamId) {
@@ -1545,13 +1569,39 @@
 
       renderRemote() {
         const v = Store.state.view, cat = this.getCurrentCat(), q = this.getCurrentQ();
-        document.getElementById('remote-screen-label').textContent = v.screen === 'question' ? `${cat?.name} • Q${v.qIndex + 1}` : v.screen.toUpperCase();
-        document.getElementById('remote-qval-badge').textContent = q ? this.formatPtLabel(q.points) : 'READY';
-        document.getElementById('remote-q-text').textContent = q ? q.text : 'Use Next / Advance or Round Controls';
+        const viewNames = {
+          opening: 'Title Deck',
+          sponsors: 'Sponsors Page',
+          instructions: 'Instructions Page',
+          attendance: 'Attendance Page',
+          areYouReady: 'Are You Ready?',
+          roundIntro: `Round ${v.introRound || 1} Intro`,
+          catIntro: 'Category Reveal',
+          question: `${cat?.name || 'Questions'} • Q${v.qIndex + 1}`,
+          break: 'Break Time',
+          tally: 'Tally Time',
+          announcement: 'Announcement Page',
+          titleInterlude: 'Title Deck Interlude',
+          feudBoard: `Round ${v.feudRound || 1} Flip Board`,
+          final: 'Final Podium',
+          completeResults: 'Summary of Scores',
+          matrix: 'Full Scoring Matrix',
+          finalTitle: 'Final Title Deck'
+        };
+        document.getElementById('remote-screen-label').textContent = `Current View: ${viewNames[v.screen] || v.screen.toUpperCase()}`;
+        const qaWrap = document.getElementById('remote-qa-container');
+        if (v.screen === 'question' && q) {
+          qaWrap?.classList.remove('hidden');
+          document.getElementById('remote-qval-badge').textContent = this.formatPtLabel(q.points);
+          document.getElementById('remote-q-text').textContent = q.text;
+          const aBox = document.getElementById('remote-a-box'), aBtn = document.getElementById('remote-ans-toggle-btn');
+          if (this.remoteHideAnswer) { aBox.textContent = '••••••••• (Answer Hidden)'; aBtn.textContent = 'Show Answer'; }
+          else { aBox.textContent = q.answer; aBtn.textContent = 'Hide Answer'; }
+        } else {
+          qaWrap?.classList.add('hidden');
+          document.getElementById('remote-qval-badge').textContent = 'ACTIVE';
+        }
         document.getElementById('remote-timer-display').textContent = `${v.timerLeft}s`;
-        const aBox = document.getElementById('remote-a-box'), aBtn = document.getElementById('remote-ans-toggle-btn');
-        if (this.remoteHideAnswer) { aBox.textContent = '••••••••• (Answer Hidden)'; aBtn.textContent = 'Show Answer'; }
-        else { aBox.textContent = q ? q.answer : '—'; aBtn.textContent = 'Hide Answer'; }
         document.getElementById('remote-teams-list').innerHTML = Store.state.teams.map(t => {
           const st = q ? (Store.state.statusMap[t.id] || {})[q.id] : null;
           return `<div class="flex items-center justify-between bg-slate-950/70 border border-white/10 rounded-xl p-2 gap-2"><div class="min-w-0"><div class="font-bold text-xs truncate">${this.escapeHtml(t.name)}</div><div class="text-[10px] font-bold text-[#facc15]">${st === 'correct' ? '● CORRECT' : st === 'incorrect' ? '● WRONG' : this.formatPts(t.score)}</div></div><div class="flex items-center gap-1.5 shrink-0"><button onclick="App.sendRemote('MARK_TEAM', {teamId:'${t.id}', isCorrect:true})" class="remote-btn px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-black text-xs cursor-pointer">✓</button><button onclick="App.sendRemote('MARK_TEAM', {teamId:'${t.id}', isCorrect:false})" class="remote-btn px-3 py-1.5 rounded-lg bg-rose-600 text-white font-black text-xs cursor-pointer">✕</button></div></div>`;
@@ -1562,6 +1612,8 @@
       openWorkspace(tab = 'theme') {
         this.wsTab = tab; this.listeningShortcutKey = null;
         document.getElementById('workspace-modal').classList.remove('hidden');
+        const hdrTitle = document.getElementById('ws-header-event-title');
+        if (hdrTitle) hdrTitle.value = Store.state.eventTitle || '';
         document.querySelectorAll('.ws-nav-btn').forEach(b => {
           b.onclick = () => this.openWorkspace(b.dataset.ws);
           const on = b.dataset.ws === tab;
@@ -1763,12 +1815,20 @@
             <div class="bg-white border border-slate-300 rounded-xl p-5 space-y-4">
               <div class="grid sm:grid-cols-2 gap-3">
                 <label class="block text-xs font-bold uppercase text-slate-700">Username<input id="ws-remote-name" value="${this.escapeHtml(Store.state.remoteName || 'HOST-MAIN')}" class="mt-1 w-full border border-slate-400 rounded-lg px-3 py-2 text-sm font-black" /></label>
-                <label class="block text-xs font-bold uppercase text-slate-700">Password<input id="ws-remote-pin" type="password" value="${this.escapeHtml(Store.state.remotePin || '2026')}" class="mt-1 w-full border border-slate-400 rounded-lg px-3 py-2 text-sm font-black" /></label>
+                <label class="block text-xs font-bold uppercase text-slate-700">Password
+                  <div class="relative mt-1">
+                    <input id="ws-remote-pin" type="password" value="${this.escapeHtml(Store.state.remotePin || '2026')}" class="w-full border border-slate-400 rounded-lg px-3 py-2 pr-10 text-sm font-black" />
+                    <button type="button" onclick="App.togglePasswordVisibility('ws-remote-pin', this)" title="Show / Hide Password" aria-label="Show / Hide Password" class="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer text-xs">👁</button>
+                  </div>
+                </label>
               </div>
               <div class="flex flex-wrap gap-2">
-                <button onclick="Store.state.remoteName=(document.getElementById('ws-remote-name').value||'HOST-MAIN').trim();Store.state.remotePin=(document.getElementById('ws-remote-pin').value||'2026').trim();Store.save();App.applyTheme();SyncLayer.roomId=SyncLayer.buildRoomId(Store.state.sessionToken,Store.state.remoteName);SyncLayer.connectPeer();App.renderWorkspace();App.toast('Saved & refreshed room!','emerald');" class="px-4 py-2 rounded-lg bg-emerald-600 text-white font-black text-xs uppercase cursor-pointer">Save Username &amp; Password</button>
+                <button onclick="Store.state.remoteName=(document.getElementById('ws-remote-name').value||'HOST-MAIN').trim();Store.state.remotePin=(document.getElementById('ws-remote-pin').value||'2026').trim();Store.save();App.applyTheme();SyncLayer.roomId=SyncLayer.buildRoomId(Store.state.sessionToken,Store.state.remoteName);SyncLayer.connectPeer();App.renderWorkspace();App.toast('Credentials saved! Please scan the QR code again to connect.','emerald');const n=document.getElementById('ws-cred-notice');if(n)n.classList.remove('hidden');" class="px-4 py-2 rounded-lg bg-emerald-600 text-white font-black text-xs uppercase cursor-pointer">Save Username &amp; Password</button>
                 <button onclick="App.exportJSON()" class="px-4 py-2 rounded-lg bg-[#0000cc] text-white font-bold text-xs uppercase cursor-pointer">↓ Export JSON Backup</button>
-                <button onclick="App.confirm('Reset Event?','This will restore all default teams, questions, and scores.',()=>{localStorage.removeItem('${STORAGE_KEY}');Store.state=createDefaultState();Store.save();App.applyTheme();App.renderWorkspace();App.render();App.toast('Event reset','amber');});" class="px-4 py-2 rounded-lg bg-rose-600 text-white font-bold text-xs uppercase cursor-pointer">Reset Event</button>
+                <button onclick="App.confirm('Reset Event?','This will restore all default teams, questions, and scores and return to the Title Deck.',()=>{localStorage.removeItem('${STORAGE_KEY}');Store.state=createDefaultState();Store.state.view.screen='opening';Store.save();App.applyTheme();App.renderWorkspace();App.render();App.broadcastState();App.toast('Event reset — showing Title Deck','amber');});" class="px-4 py-2 rounded-lg bg-rose-600 text-white font-bold text-xs uppercase cursor-pointer">Reset Event</button>
+              </div>
+              <div id="ws-cred-notice" class="hidden rounded-lg bg-emerald-50 border border-emerald-400 px-3.5 py-2.5 text-xs font-bold text-emerald-900">
+                ✓ Username &amp; Password have taken effect! Please <strong>scan the updated QR code below again</strong> on your phone to log in with your new credentials.
               </div>
             </div>
             <div class="bg-white border border-slate-300 rounded-xl p-5 flex flex-col sm:flex-row items-center gap-5">
