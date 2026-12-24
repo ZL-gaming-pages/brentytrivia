@@ -582,6 +582,7 @@
       peer: null,
       hostConn: null,
       clientConns: new Set(),
+      retryTimer: null,
       status: 'local', // 'local' | 'connecting' | 'connected'
       onMessage: null,
       onStatus: null,
@@ -595,6 +596,13 @@
       setStatus(next) {
         this.status = next;
         if (this.onStatus) this.onStatus(next);
+      },
+
+      clearRetryTimer() {
+        if (this.retryTimer) {
+          clearTimeout(this.retryTimer);
+          this.retryTimer = null;
+        }
       },
 
       init(onMessage, opts = {}) {
@@ -612,6 +620,7 @@
 
       connectPeer() {
         if (typeof window.Peer !== 'function') { this.setStatus('local'); return; }
+        this.clearRetryTimer();
         if (this.peer) { try { this.peer.destroy(); } catch (_) {} this.peer = null; }
         this.clientConns.clear();
         this.hostConn = null;
@@ -623,7 +632,15 @@
 
         let peer;
         try {
-          peer = new window.Peer(peerId, { debug: 0 });
+          peer = new window.Peer(peerId, {
+            debug: 0,
+            config: {
+              iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' }
+              ]
+            }
+          });
         } catch (err) {
           this.setStatus('local');
           return;
@@ -635,19 +652,13 @@
             this.setStatus(this.clientConns.size ? 'connected' : 'local');
             if (window.App && typeof App.broadcastState === 'function') App.broadcastState();
           } else {
-            try {
-              const conn = peer.connect(this.roomId, { reliable: true });
-              this.hostConn = conn;
-              conn.on('open', () => {
-                this.setStatus('connected');
-                conn.send({ type: 'HELLO_REMOTE' });
-              });
-              conn.on('data', (data) => { if (data && this.onMessage) this.onMessage(data); });
-              conn.on('close', () => { this.setStatus('connecting'); });
-              conn.on('error', () => { this.setStatus('local'); });
-            } catch (err) {
-              this.setStatus('local');
-            }
+            this.connectToHost(peer);
+          }
+        });
+
+        peer.on('disconnected', () => {
+          if (peer && !peer.destroyed) {
+            try { peer.reconnect(); } catch (_) {}
           }
         });
 
@@ -656,12 +667,12 @@
           this.clientConns.add(conn);
           this.setStatus('connected');
           conn.on('open', () => {
-            if (window.App) conn.send({ type: 'STATE_SYNC', payload: Store.state });
+            if (window.App) conn.send({ type: 'STATE_SYNC', payload: App.getSyncPayload() });
           });
           conn.on('data', (data) => {
             if (!data) return;
             if (data.type === 'HELLO_REMOTE' && window.App) {
-              conn.send({ type: 'STATE_SYNC', payload: Store.state });
+              conn.send({ type: 'STATE_SYNC', payload: App.getSyncPayload() });
               return;
             }
             if (this.onMessage) this.onMessage(data);
@@ -677,14 +688,45 @@
         });
       },
 
+      connectToHost(peer) {
+        if (!peer || peer.destroyed || this.role !== 'remote') return;
+        this.clearRetryTimer();
+        try {
+          const conn = peer.connect(this.roomId, { reliable: true });
+          this.hostConn = conn;
+          conn.on('open', () => {
+            this.clearRetryTimer();
+            this.setStatus('connected');
+            conn.send({ type: 'HELLO_REMOTE' });
+          });
+          conn.on('data', (data) => { if (data && this.onMessage) this.onMessage(data); });
+          conn.on('close', () => {
+            this.setStatus('connecting');
+            if (!this.retryTimer) {
+              this.retryTimer = setTimeout(() => {
+                this.retryTimer = null;
+                if (this.role === 'remote' && this.peer && !this.peer.destroyed) {
+                  this.connectToHost(this.peer);
+                }
+              }, 2000);
+            }
+          });
+          conn.on('error', () => { this.setStatus('local'); });
+        } catch (err) {
+          this.setStatus('local');
+        }
+      },
+
       broadcast(msg) {
         if (this.channel) { try { this.channel.postMessage(msg); } catch (_) {} }
         if (this.role === 'display') {
           this.clientConns.forEach((conn) => {
-            if (conn && conn.open) { try { conn.send(msg); } catch (_) {} }
+            if (conn && conn.open) {
+              try { conn.send(msg); } catch (e) { console.warn('Peer send failed:', e); }
+            }
           });
         } else if (this.hostConn && this.hostConn.open) {
-          try { this.hostConn.send(msg); } catch (_) {}
+          try { this.hostConn.send(msg); } catch (e) { console.warn('Peer host send failed:', e); }
         }
       }
     };
@@ -867,7 +909,20 @@
         SyncLayer.init((msg) => {
           if (msg.type === 'STATE_SYNC') {
             const prevScreen = Store.state.view.screen;
+            const prevPosters = Store.state.posters;
             Store.state = msg.payload;
+            if (this.mode === 'remote' && prevPosters) {
+              Store.state.posters = {
+                ...prevPosters,
+                ...(msg.payload.posters || {}),
+                opening: prevPosters.opening || '',
+                sponsors: prevPosters.sponsors || '',
+                instructions: prevPosters.instructions || '',
+                break: prevPosters.break || '',
+                announcement: prevPosters.announcement || '',
+                tally: prevPosters.tally || ''
+              };
+            }
             this.hostSyncedScreen = Store.state.view?.screen || null;
             this.applyTheme();
             const v = Store.state.view;
@@ -1007,7 +1062,24 @@
         else { r?.classList.add('hidden'); r?.classList.remove('flex'); d?.classList.remove('hidden'); }
         this.render(); if (broadcast) this.broadcastState();
       },
-      broadcastState() { SyncLayer.broadcast({ type: 'STATE_SYNC', payload: Store.state }); },
+      getSyncPayload() {
+        const p = Store.state.posters || {};
+        return {
+          ...Store.state,
+          undoStack: [],
+          posters: {
+            opening: '',
+            sponsors: '',
+            instructions: '',
+            break: '',
+            announcement: '',
+            tally: '',
+            sponsorsText: p.sponsorsText || '',
+            instructionsText: p.instructionsText || ''
+          }
+        };
+      },
+      broadcastState() { SyncLayer.broadcast({ type: 'STATE_SYNC', payload: this.getSyncPayload() }); },
       toast(msg, color = 'sky') {
         const c = document.getElementById('toast-container'); if (!c) return;
         const cls = { sky: 'bg-sky-500 text-slate-950', emerald: 'bg-emerald-500 text-slate-950', amber: 'bg-amber-400 text-slate-950', rose: 'bg-rose-600 text-white' }[color] || 'bg-sky-500 text-slate-950';
@@ -1109,10 +1181,12 @@
       sendRemote(action, data = {}) {
         const now = Date.now(); if (now - this.lastTap < 160) return; this.lastTap = now;
         if (this.mode === 'remote') {
-          SyncLayer.broadcast({ type: 'REMOTE_ACTION', action, data });
-          if (SyncLayer.status !== 'connected') {
-            this.toast('Connecting to host screen...', 'amber');
+          if (SyncLayer.status !== 'connected' || !SyncLayer.hostConn || !SyncLayer.hostConn.open) {
+            SyncLayer.connectPeer();
+            this.toast('Reconnecting to host screen...', 'amber');
+            return;
           }
+          SyncLayer.broadcast({ type: 'REMOTE_ACTION', action, data });
           return;
         }
         this.handleAction(action, data);
