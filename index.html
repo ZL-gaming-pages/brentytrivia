@@ -307,7 +307,7 @@
       <p class="text-xs text-slate-300">Enter the Username and Password configured in <strong>Pairing &amp; Backup</strong>.</p>
       <div class="space-y-3 text-left">
         <label class="block text-[11px] font-bold uppercase text-slate-300">Username
-          <input id="gate-remote-name" type="text" placeholder="e.g. HOST-MAIN" autocomplete="username" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-white/25 text-white font-bold text-sm focus:outline-none focus:border-[#facc15]" />
+          <input id="gate-remote-name" type="text" placeholder="e.g. BRENTY_GAME" autocomplete="username" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-white/25 text-white font-bold text-sm focus:outline-none focus:border-[#facc15]" />
         </label>
         <label class="block text-[11px] font-bold uppercase text-slate-300">Password
           <div class="relative mt-1">
@@ -349,8 +349,10 @@
         <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
       </svg>
     </button>
-    <div class="fixed bottom-4 right-4 z-40 px-3 py-1 rounded-full bg-slate-950/65 border border-white/15 text-[10px] font-bold tracking-widest uppercase text-slate-300 pointer-events-none">
-      Powered by Brenty
+    <div class="fixed bottom-4 left-[68px] h-11 flex items-center z-40 pointer-events-none">
+      <div class="px-3 py-1 rounded-full bg-slate-950/65 border border-white/15 text-[10px] font-bold tracking-widest uppercase text-slate-300">
+        Powered by Brenty
+      </div>
     </div>
   </main>
 
@@ -358,7 +360,7 @@
   <section id="remote-view" class="hidden min-h-screen w-full max-w-md mx-auto px-3 pt-4 pb-20 flex-col gap-2.5 bg-[#020826] text-white">
     <div class="rounded-2xl bg-[#0b1749] border border-white/15 p-3 flex items-center justify-between shadow-lg">
       <div>
-        <div class="text-[10px] uppercase tracking-widest text-sky-300 font-bold" id="remote-host-name-badge">HOST-MAIN</div>
+        <div class="text-[10px] uppercase tracking-widest text-sky-300 font-bold" id="remote-host-name-badge">BRENTY_GAME</div>
         <div class="flex items-center gap-2 mt-0.5"><span id="remote-sync-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400"></span><span id="remote-sync-label" class="text-xs font-extrabold">Connecting...</span></div>
       </div>
       <div class="flex gap-1.5">
@@ -589,7 +591,7 @@
 
       buildRoomId(sessionToken, remoteName) {
         const cleanTok = String(sessionToken || 'DEFAULT').replace(/[^a-zA-Z0-9]/g, '').toLowerCase().slice(0, 12);
-        const cleanName = String(remoteName || 'HOSTMAIN').replace(/[^a-zA-Z0-9]/g, '').toLowerCase().slice(0, 12);
+        const cleanName = String(remoteName || 'BRENTY_GAME').replace(/[^a-zA-Z0-9]/g, '').toLowerCase().slice(0, 12);
         return `etlive-${cleanTok}-${cleanName}`;
       },
 
@@ -603,6 +605,16 @@
           clearTimeout(this.retryTimer);
           this.retryTimer = null;
         }
+      },
+
+      scheduleRetry() {
+        if (this.role !== 'remote' || this.retryTimer) return;
+        this.retryTimer = setTimeout(() => {
+          this.retryTimer = null;
+          if (this.role === 'remote' && this.peer && !this.peer.destroyed) {
+            this.connectToHost(this.peer);
+          }
+        }, 2000);
       },
 
       init(onMessage, opts = {}) {
@@ -685,6 +697,7 @@
 
         peer.on('error', () => {
           this.setStatus('local');
+          this.scheduleRetry();
         });
       },
 
@@ -702,18 +715,15 @@
           conn.on('data', (data) => { if (data && this.onMessage) this.onMessage(data); });
           conn.on('close', () => {
             this.setStatus('connecting');
-            if (!this.retryTimer) {
-              this.retryTimer = setTimeout(() => {
-                this.retryTimer = null;
-                if (this.role === 'remote' && this.peer && !this.peer.destroyed) {
-                  this.connectToHost(this.peer);
-                }
-              }, 2000);
-            }
+            this.scheduleRetry();
           });
-          conn.on('error', () => { this.setStatus('local'); });
+          conn.on('error', () => {
+            this.setStatus('local');
+            this.scheduleRetry();
+          });
         } catch (err) {
           this.setStatus('local');
+          this.scheduleRetry();
         }
       },
 
@@ -758,7 +768,7 @@
     function createDefaultState() {
       return {
         sessionToken: Math.random().toString(36).substring(2, 10).toUpperCase(),
-        remoteName: 'HOST-MAIN', remotePin: '2026',
+        remoteName: 'BRENTY_GAME', remotePin: 'HostGame2405',
         eventTitle: 'ELEMENTARY TRIVIA CHALLENGE',
         roundLabels: { 1: 'EASY ROUND', 2: 'AVERAGE ROUND', 3: 'FINAL ROUND' },
         roundSkipCatTitle: { 1: false, 2: false, 3: false },
@@ -1009,8 +1019,30 @@
       },
 
       escapeHtml(str) { return String(str ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); },
-      formatPts(val) { const s = Store.state.settings, n = Number(val) || 0; return `${n < 0 ? '-' : ''}${Math.abs(n).toLocaleString('en-US')}${s.suffix || ' pts'}`; },
+      formatPts(val) {
+        const s = Store.state.settings, n = Number(val) || 0;
+        let suffix = s.suffix ?? ' pts';
+        if (Math.abs(n) === 1 && /^\s*pts\s*$/i.test(suffix)) {
+          suffix = suffix.replace(/pts/i, 'pt');
+        }
+        return `${n < 0 ? '-' : ''}${Math.abs(n).toLocaleString('en-US')}${suffix}`;
+      },
       formatPtLabel(pts) { const n = Number(pts) || 1; return n === 1 ? '1 PT' : `${n} PTS`; },
+
+      getFinalRankGroups() {
+        const sortedDesc = [...Store.state.teams].sort((a, b) => b.score - a.score);
+        const groups = [];
+        sortedDesc.forEach((team) => {
+          const score = Number(team.score) || 0;
+          const existing = groups.find(g => g.score === score);
+          if (existing) {
+            existing.teams.push(team);
+          } else {
+            groups.push({ score, teams: [team], rank: groups.length + 1 });
+          }
+        });
+        return groups;
+      },
 
       applyTheme() {
         const s = Store.state.settings;
@@ -1025,7 +1057,7 @@
         document.documentElement.style.setProperty('--odometer-duration', s.rollSpeed === 'dramatic' ? '1.85s' : '1.05s');
         if (s.theme === 'christmas' && s.snowEnabled) Effects.startSnow(); else Effects.stopSnow();
         const mBtn = document.getElementById('remote-mute-btn'); if (mBtn) mBtn.textContent = s.muted ? '🔇' : '🔊';
-        const rName = document.getElementById('remote-host-name-badge'); if (rName) rName.textContent = Store.state.remoteName || 'HOST-MAIN';
+        const rName = document.getElementById('remote-host-name-badge'); if (rName) rName.textContent = Store.state.remoteName || 'BRENTY_GAME';
       },
 
       requestRemoteAccess() {
@@ -1051,7 +1083,7 @@
       verifyRemoteGate() {
         const n = (document.getElementById('gate-remote-name').value || '').trim().toUpperCase();
         const p = (document.getElementById('gate-remote-pin').value || '').trim();
-        if (n === (Store.state.remoteName || 'HOST-MAIN').trim().toUpperCase() && p === (Store.state.remotePin || '2026').trim()) {
+        if (n === (Store.state.remoteName || 'BRENTY_GAME').trim().toUpperCase() && p === (Store.state.remotePin || 'HostGame2405').trim()) {
           this.remoteUnlocked = true; this.cancelRemoteGate(); this.switchMode('remote'); this.toast('Phone Host Remote Unlocked!', 'emerald');
         } else { document.getElementById('gate-error-msg').classList.remove('hidden'); }
       },
@@ -1321,11 +1353,131 @@
       },
       goPrev() {
         const v = Store.state.view;
-        if (v.screen === 'final' && v.finalRevealCount > 1) { v.finalRevealCount--; AudioEngine.play('next'); }
-        else if (v.screen === 'finalTitle') v.screen = 'matrix';
-        else if (v.screen === 'matrix') v.screen = 'completeResults';
-        else if (v.screen === 'completeResults') v.screen = 'final';
-        else if (v.screen === 'feudBoard') v.screen = 'titleInterlude';
+        clearTimeout(this.scoreboardTimeout);
+        clearTimeout(this.rollTimer);
+        clearTimeout(this.rollFallbackTimer);
+        this.stopTimer();
+
+        if (v.screen === 'sponsors') {
+          v.screen = 'opening';
+          AudioEngine.play('next');
+        } else if (v.screen === 'instructions') {
+          v.screen = 'sponsors';
+          AudioEngine.play('next');
+        } else if (v.screen === 'attendance') {
+          v.screen = 'instructions';
+          AudioEngine.play('next');
+        } else if (v.screen === 'areYouReady') {
+          v.screen = 'attendance';
+          AudioEngine.play('next');
+        } else if (v.screen === 'roundIntro') {
+          const r = Number(v.introRound) || 1;
+          if (r <= 1) {
+            v.screen = 'areYouReady';
+          } else {
+            v.feudRound = r - 1;
+            v.screen = 'feudBoard';
+          }
+          AudioEngine.play('next');
+        } else if (v.screen === 'catIntro') {
+          if (v.catNameRevealed) {
+            v.catNameRevealed = false;
+            AudioEngine.play('next');
+          } else {
+            const curCat = this.getCurrentCat();
+            const prevCat = Store.state.categories[v.catIndex - 1];
+            if (curCat && prevCat && Number(prevCat.round) === Number(curCat.round)) {
+              v.catIndex--;
+              v.qIndex = Math.max(0, prevCat.questions.length - 1);
+              v.answerRevealed = false;
+              v.scoreboardVisible = false;
+              v.timerLeft = prevCat.questions[v.qIndex]?.timer || Store.state.settings.defaultTimerSec;
+              v.screen = 'question';
+            } else {
+              v.introRound = curCat ? Number(curCat.round) || 1 : 1;
+              v.screen = 'roundIntro';
+            }
+            AudioEngine.play('next');
+          }
+        } else if (v.screen === 'question') {
+          const cat = this.getCurrentCat();
+          if (v.answerRevealed) {
+            v.answerRevealed = false;
+            v.scoreboardVisible = false;
+            AudioEngine.play('next');
+          } else if (v.qIndex > 0) {
+            v.qIndex--;
+            v.answerRevealed = false;
+            v.scoreboardVisible = false;
+            v.timerLeft = cat?.questions[v.qIndex]?.timer || Store.state.settings.defaultTimerSec;
+            AudioEngine.play('next');
+          } else if (cat && !Store.state.roundSkipCatTitle[cat.round]) {
+            v.catNameRevealed = false;
+            v.screen = 'catIntro';
+            AudioEngine.play('next');
+          } else {
+            const prevCat = Store.state.categories[v.catIndex - 1];
+            if (cat && prevCat && Number(prevCat.round) === Number(cat.round)) {
+              v.catIndex--;
+              v.qIndex = Math.max(0, prevCat.questions.length - 1);
+              v.answerRevealed = false;
+              v.scoreboardVisible = false;
+              v.timerLeft = prevCat.questions[v.qIndex]?.timer || Store.state.settings.defaultTimerSec;
+            } else {
+              v.introRound = cat ? Number(cat.round) || 1 : 1;
+              v.screen = 'roundIntro';
+            }
+            AudioEngine.play('next');
+          }
+        } else if (v.screen === 'break' || v.screen === 'tally') {
+          const targetRound = v.screen === 'tally' ? 3 : (v.interludeNext === 'feud2' ? 2 : 1);
+          const roundCats = Store.state.categories
+            .map((c, idx) => ({ c, idx }))
+            .filter(item => Number(item.c.round) === targetRound);
+          const last = roundCats[roundCats.length - 1];
+          if (last) {
+            v.catIndex = last.idx;
+            v.qIndex = Math.max(0, last.c.questions.length - 1);
+            v.answerRevealed = false;
+            v.scoreboardVisible = false;
+            v.timerLeft = last.c.questions[v.qIndex]?.timer || Store.state.settings.defaultTimerSec;
+            v.screen = 'question';
+          } else {
+            v.introRound = targetRound;
+            v.screen = 'roundIntro';
+          }
+          AudioEngine.play('next');
+        } else if (v.screen === 'announcement') {
+          v.screen = v.interludeNext === 'final' ? 'tally' : 'break';
+          AudioEngine.play('next');
+        } else if (v.screen === 'titleInterlude') {
+          v.screen = 'announcement';
+          AudioEngine.play('next');
+        } else if (v.screen === 'feudBoard') {
+          v.screen = 'titleInterlude';
+          AudioEngine.play('next');
+        } else if (v.screen === 'final') {
+          const groups = this.getFinalRankGroups();
+          if ((v.finalRevealCount || 1) > 1) {
+            v.finalRevealCount = Math.min(v.finalRevealCount - 1, Math.max(1, groups.length));
+            AudioEngine.play('next');
+          } else {
+            Effects.stopConfetti();
+            v.screen = 'titleInterlude';
+            AudioEngine.play('next');
+          }
+        } else if (v.screen === 'completeResults') {
+          const groups = this.getFinalRankGroups();
+          v.finalRevealCount = Math.max(1, groups.length);
+          v.screen = 'final';
+          AudioEngine.play('next');
+        } else if (v.screen === 'matrix') {
+          v.screen = 'completeResults';
+          AudioEngine.play('next');
+        } else if (v.screen === 'finalTitle') {
+          v.screen = 'matrix';
+          AudioEngine.play('next');
+        }
       },
       enterRoundCategoryOrQuestion(catIndex) {
         const v = Store.state.view; v.catIndex = catIndex; v.qIndex = 0;
@@ -1365,7 +1517,8 @@
           else { v.screen = 'final'; v.finalRevealCount = 1; Store.save(); this.render(); this.broadcastState(); this.triggerFinalRevealEffects(); return true; }
         } else if (v.screen === 'feudBoard') { if (this.flipNextFeudRow()) return true; v.introRound = (v.feudRound || 1) + 1; v.screen = 'roundIntro'; AudioEngine.play('next'); }
         else if (v.screen === 'final') {
-          if (v.finalRevealCount < Store.state.teams.length) { v.finalRevealCount++; Store.save(); this.render(); this.broadcastState(); this.triggerFinalRevealEffects(); return true; }
+          const rankGroups = this.getFinalRankGroups();
+          if (v.finalRevealCount < rankGroups.length) { v.finalRevealCount++; Store.save(); this.render(); this.broadcastState(); this.triggerFinalRevealEffects(); return true; }
           else { Effects.stopConfetti(); v.screen = 'completeResults'; AudioEngine.play('next'); }
         } else if (v.screen === 'completeResults') { v.screen = 'matrix'; AudioEngine.play('next'); }
         else if (v.screen === 'matrix') { v.screen = 'finalTitle'; AudioEngine.play('next'); }
@@ -1558,25 +1711,34 @@
             </div>
           `;
         } else if (v.screen === 'final') {
-          const sortedDesc = [...Store.state.teams].sort((a, b) => b.score - a.score);
-          if (!sortedDesc.length) {
+          const rankGroups = this.getFinalRankGroups();
+          if (!rankGroups.length) {
             c.innerHTML = `<div class="w-full h-full flex items-center justify-center text-2xl font-bold">No teams available.</div>`;
             return;
           }
-          const idx = Math.max(0, Math.min((v.finalRevealCount || 1) - 1, sortedDesc.length - 1));
-          const team = sortedDesc[sortedDesc.length - 1 - idx];
-          const rank = sortedDesc.indexOf(team) + 1;
+          const idx = Math.max(0, Math.min((v.finalRevealCount || 1) - 1, rankGroups.length - 1));
+          const group = rankGroups[rankGroups.length - 1 - idx];
+          const rank = group.rank;
+          const isTie = group.teams.length > 1;
           const glow = rank === 1 ? 'glow-gold' : rank === 2 ? 'glow-silver' : rank === 3 ? 'glow-bronze' : 'glow-arcade';
-          const heading = rank === 1 ? '🏆 Champions 🏆' : rank === 2 ? '2nd Place' : rank === 3 ? '3rd Place' : `Rank ${rank}`;
-          const initialName = sortedDesc[Math.floor(Math.random() * sortedDesc.length)]?.name || team.name;
+          const heading = rank === 1
+            ? (isTie ? '🏆 Co-Champions 🏆' : '🏆 Champions 🏆')
+            : rank === 2 ? '2nd Place'
+            : rank === 3 ? '3rd Place'
+            : `Rank ${rank}`;
+          const initialName = group.teams[0]?.name || '';
+          const poolNames = Store.state.teams.map(t => t.name).filter(Boolean);
+          const spinStartName = (isTie || rank === 1)
+            ? group.teams.map(t => t.name).join(' & ')
+            : (poolNames[Math.floor(Math.random() * poolNames.length)] || initialName);
           c.innerHTML = `
             <div class="w-full h-full flex flex-col items-center justify-center p-6 sm:p-10 text-center">
               <div class="stage-surface ${glow} rounded-3xl p-10 sm:p-16 max-w-5xl w-full podium-animate">
                 <div class="font-montserrat font-black text-3xl sm:text-5xl uppercase tracking-[0.2em] text-[#ffd700] mb-5">${heading}</div>
-                <div id="podium-team-name" class="font-montserrat font-black text-white uppercase white-drop-shadow my-6 leading-tight break-words" style="font-size: clamp(2.4rem, 5.8vw, 5.2rem); min-height: 1.3em;">${this.escapeHtml(initialName)}</div>
-                <div class="inline-block px-12 py-5 rounded-2xl bg-[#ffd700] text-[#06070d] font-montserrat font-black text-4xl sm:text-6xl shadow-2xl border-4 border-[#06070d]">${this.buildOdometer(this.formatPts(team.score))}</div>
+                <div id="podium-team-name" class="font-montserrat font-black text-white uppercase white-drop-shadow my-6 leading-tight break-words" style="font-size: clamp(${isTie ? '2rem' : '2.4rem'}, ${isTie ? '4.8vw' : '5.8vw'}, ${isTie ? '4.2rem' : '5.2rem'}); min-height: 1.3em;">${this.escapeHtml(spinStartName)}</div>
+                <div class="inline-block px-12 py-5 rounded-2xl bg-[#ffd700] text-[#06070d] font-montserrat font-black text-4xl sm:text-6xl shadow-2xl border-4 border-[#06070d]">${this.buildOdometer(this.formatPts(group.score))}</div>
               </div>
-              <button onclick="App.handleAction('ADVANCE')" class="fixed bottom-14 right-8 z-30 px-9 py-4 rounded-2xl bg-[#ffd700] hover:bg-[#ffe033] text-[#06070d] font-montserrat font-black text-base sm:text-lg uppercase shadow-2xl border-4 border-[#06070d] cursor-pointer">${v.finalRevealCount < sortedDesc.length ? 'Next Rank →' : 'View Complete Results →'}</button>
+              <button onclick="App.handleAction('ADVANCE')" class="fixed bottom-14 right-8 z-30 px-9 py-4 rounded-2xl bg-[#ffd700] hover:bg-[#ffe033] text-[#06070d] font-montserrat font-black text-base sm:text-lg uppercase shadow-2xl border-4 border-[#06070d] cursor-pointer">${v.finalRevealCount < rankGroups.length ? 'Next Rank →' : 'View Complete Results →'}</button>
             </div>
           `;
           setTimeout(() => this.triggerOdometer(), 30);
@@ -1655,11 +1817,12 @@
         clearTimeout(this.rollTimer);
         clearTimeout(this.rollFallbackTimer);
         const runId = ++this.rollRunId;
-        const sortedDesc = [...Store.state.teams].sort((a, b) => b.score - a.score);
-        if (!sortedDesc.length) return;
-        const idx = Math.max(0, Math.min((Store.state.view.finalRevealCount || 1) - 1, sortedDesc.length - 1));
-        const team = sortedDesc[sortedDesc.length - 1 - idx];
-        const rank = sortedDesc.indexOf(team) + 1;
+        const rankGroups = this.getFinalRankGroups();
+        if (!rankGroups.length) return;
+        const idx = Math.max(0, Math.min((Store.state.view.finalRevealCount || 1) - 1, rankGroups.length - 1));
+        const group = rankGroups[rankGroups.length - 1 - idx];
+        const rank = group.rank;
+        const finalNamesText = group.teams.map(t => t.name).join(' & ');
 
         if (rank <= 3) Effects.launchPersistentConfetti(rank); else Effects.stopConfetti();
         AudioEngine.playRevealSound(rank);
@@ -1673,7 +1836,7 @@
           clearTimeout(this.rollFallbackTimer);
           const nameEl = document.getElementById('podium-team-name');
           if (nameEl) {
-            nameEl.textContent = team.name;
+            nameEl.textContent = finalNamesText;
             nameEl.classList.remove('animate-pop');
             void nameEl.offsetWidth;
             nameEl.classList.add('animate-pop');
@@ -1683,7 +1846,7 @@
           this.rollFallbackTimer = null;
         };
 
-        if (rank === 1 || pool.length <= 1 || Store.state.settings.reducedMotion || Store.state.settings.instantFinalReveal) {
+        if (rank === 1 || group.teams.length > 1 || pool.length <= 1 || Store.state.settings.reducedMotion || Store.state.settings.instantFinalReveal) {
           settle();
           return;
         }
@@ -1954,21 +2117,21 @@
         } else if (this.wsTab === 'pairing') {
           const baseUrl = window.location.href.split('#')[0].split('?')[0];
           const roomId = SyncLayer.buildRoomId(Store.state.sessionToken, Store.state.remoteName);
-          const remoteUrl = `${baseUrl}?room=${encodeURIComponent(roomId)}&u=${encodeURIComponent(Store.state.remoteName || 'HOST-MAIN')}&p=${encodeURIComponent(Store.state.remotePin || '2026')}#remote`;
+          const remoteUrl = `${baseUrl}?room=${encodeURIComponent(roomId)}&u=${encodeURIComponent(Store.state.remoteName || 'BRENTY_GAME')}&p=${encodeURIComponent(Store.state.remotePin || 'HostGame2405')}#remote`;
           const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=10&data=${encodeURIComponent(remoteUrl)}`;
           body.innerHTML = `<div class="p-6 max-w-3xl mx-auto space-y-4">
             <div class="bg-white border border-slate-300 rounded-xl p-5 space-y-4">
               <div class="grid sm:grid-cols-2 gap-3">
-                <label class="block text-xs font-bold uppercase text-slate-700">Username<input id="ws-remote-name" value="${this.escapeHtml(Store.state.remoteName || 'HOST-MAIN')}" class="mt-1 w-full border border-slate-400 rounded-lg px-3 py-2 text-sm font-black" /></label>
+                <label class="block text-xs font-bold uppercase text-slate-700">Username<input id="ws-remote-name" value="${this.escapeHtml(Store.state.remoteName || 'BRENTY_GAME')}" class="mt-1 w-full border border-slate-400 rounded-lg px-3 py-2 text-sm font-black" /></label>
                 <label class="block text-xs font-bold uppercase text-slate-700">Password
                   <div class="relative mt-1">
-                    <input id="ws-remote-pin" type="password" value="${this.escapeHtml(Store.state.remotePin || '2026')}" class="w-full border border-slate-400 rounded-lg px-3 py-2 pr-10 text-sm font-black" />
+                    <input id="ws-remote-pin" type="password" value="${this.escapeHtml(Store.state.remotePin || 'HostGame2405')}" class="w-full border border-slate-400 rounded-lg px-3 py-2 pr-10 text-sm font-black" />
                     <button type="button" onclick="App.togglePasswordVisibility('ws-remote-pin', this)" title="Show / Hide Password" aria-label="Show / Hide Password" class="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer text-xs">👁</button>
                   </div>
                 </label>
               </div>
               <div class="flex flex-wrap gap-2">
-                <button onclick="Store.state.remoteName=(document.getElementById('ws-remote-name').value||'HOST-MAIN').trim();Store.state.remotePin=(document.getElementById('ws-remote-pin').value||'2026').trim();Store.save();App.applyTheme();SyncLayer.roomId=SyncLayer.buildRoomId(Store.state.sessionToken,Store.state.remoteName);SyncLayer.connectPeer();App.renderWorkspace();App.toast('Credentials saved! Please scan the QR code again to connect.','emerald');const n=document.getElementById('ws-cred-notice');if(n)n.classList.remove('hidden');" class="px-4 py-2 rounded-lg bg-emerald-600 text-white font-black text-xs uppercase cursor-pointer">Save Username &amp; Password</button>
+                <button onclick="Store.state.remoteName=(document.getElementById('ws-remote-name').value||'BRENTY_GAME').trim();Store.state.remotePin=(document.getElementById('ws-remote-pin').value||'HostGame2405').trim();Store.save();App.applyTheme();SyncLayer.roomId=SyncLayer.buildRoomId(Store.state.sessionToken,Store.state.remoteName);SyncLayer.connectPeer();App.renderWorkspace();App.toast('Credentials saved! Please scan the QR code again to connect.','emerald');const n=document.getElementById('ws-cred-notice');if(n)n.classList.remove('hidden');" class="px-4 py-2 rounded-lg bg-emerald-600 text-white font-black text-xs uppercase cursor-pointer">Save Username &amp; Password</button>
                 <button onclick="App.exportJSON()" class="px-4 py-2 rounded-lg bg-[#0000cc] text-white font-bold text-xs uppercase cursor-pointer">↓ Export JSON Backup</button>
                 <button onclick="App.confirm('Reset Event?','This will restore all default teams, questions, and scores and return to the Title Deck.',()=>{localStorage.removeItem('${STORAGE_KEY}');Store.state=createDefaultState();Store.state.view.screen='opening';Store.save();App.applyTheme();App.renderWorkspace();App.render();App.broadcastState();App.toast('Event reset — showing Title Deck','amber');});" class="px-4 py-2 rounded-lg bg-rose-600 text-white font-bold text-xs uppercase cursor-pointer">Reset Event</button>
               </div>
